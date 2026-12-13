@@ -1,0 +1,38 @@
+# Never commit games, BIOS or emulator cores
+cores/
+system/
+*.nes
+*.fds
+*.sfc
+*.smc
+*.iso
+*.bin
+*.cue
+*.chd
+*.pbp
+*.gb
+*.gbc
+*.gba
+*.md
+!README.md
+*.gen
+*.smd
+*.sms
+*.gg
+*.pce
+*.dll
+
+# Personal data written next to the program
+saves/
+states/
+cheats/
+settings.json
+recent.json
+stats.json
+
+# Build output
+build/
+dist/
+installer/Output/
+*.spec
+__pycache__/
