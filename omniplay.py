@@ -106,6 +106,7 @@ SYSTEM_COLORS = {
 }
 ASSETS = Path(getattr(sys, "_MEIPASS", BASE)) / "assets"
 _look_cache: dict = {}
+EFFECTS = {"on": True}  # menu animation; off on weak PCs (settings: ui_effects)
 
 
 def _vgradient(size, stops) -> pygame.Surface:
@@ -155,6 +156,8 @@ def draw_backdrop(s: pygame.Surface, t: float) -> None:
         bg.blit(shade, (0, 0))
         _look_cache[key] = bg
     s.blit(_look_cache[key], (0, 0))
+    if not EFFECTS["on"]:  # weak PCs: static backdrop
+        return
     glow = _glow(int(sh * 0.5), (40, 70, 200))
     x = int(sw * (0.5 + 0.35 * math.sin(t * 0.15)))
     y = int(sh * (0.45 + 0.15 * math.cos(t * 0.11)))
@@ -164,10 +167,24 @@ def draw_backdrop(s: pygame.Surface, t: float) -> None:
 def panel(s: pygame.Surface, rect, radius: int = 12, fill=None, edge=None) -> None:
     """Translucent 'glass' panel with a thin bright edge."""
     rect = pygame.Rect(rect)
-    surf = pygame.Surface(rect.size, pygame.SRCALPHA)
-    pygame.draw.rect(surf, fill or THEME["panel"], surf.get_rect(), border_radius=radius)
-    pygame.draw.rect(surf, edge or THEME["panel_edge"], surf.get_rect(), 1, border_radius=radius)
-    s.blit(surf, rect.topleft)
+    key = ("panel", rect.size, radius, fill, edge)
+    if key not in _look_cache:  # drawn once per size: big translucent panels are costly to redraw at 4K
+        surf = pygame.Surface(rect.size, pygame.SRCALPHA)
+        pygame.draw.rect(surf, fill or THEME["panel"], surf.get_rect(), border_radius=radius)
+        pygame.draw.rect(surf, edge or THEME["panel_edge"], surf.get_rect(), 1, border_radius=radius)
+        _look_cache[key] = surf
+    s.blit(_look_cache[key], rect.topleft)
+
+
+def shade(s: pygame.Surface, rgba) -> None:
+    """Darken the whole screen with a flat colour (a surface-alpha layer, cached: much cheaper than per-pixel alpha)."""
+    key = ("shade", s.get_size(), rgba)
+    if key not in _look_cache:
+        layer = pygame.Surface(s.get_size())
+        layer.fill(rgba[:3])
+        layer.set_alpha(rgba[3])
+        _look_cache[key] = layer
+    s.blit(_look_cache[key], (0, 0))
 
 
 def gradient_rect(s: pygame.Surface, rect, c0, c1, radius: int = 8, alpha: int = 255) -> None:
@@ -365,6 +382,8 @@ DEFAULT_SETTINGS = {
     "ps2_threads": 4,
     "library_dirs": [],
     "check_updates": True,
+    "device_profile": "otomatik",  # otomatik | guclu | orta | zayif
+    "ui_effects": True,
     "favorites": [],
     "welcome_seen": False,
     "keys": {str(k): v for k, v in DEFAULT_KEYS.items()},
@@ -373,6 +392,79 @@ DEFAULT_SETTINGS = {
 }
 LATENCY = {"dusuk": 0.06, "orta": 0.10, "yuksek": 0.18}  # seconds of buffered audio
 LATENCY_LABEL = {"dusuk": "Düşük", "orta": "Orta", "yuksek": "Yüksek"}
+
+
+# ───────────────────────── device profile ─────────────────────────
+# OmniPlay measures the PC once (cores, memory, screen, a short CPU test), sorts it into a tier and
+# picks settings to match. The user can pin a tier or re-run it under Settings > PERFORMANS.
+PROFILES = ["guclu", "orta", "zayif"]
+PROFILE_LABEL = {"otomatik": "Otomatik", "guclu": "Güçlü", "orta": "Orta", "zayif": "Zayıf"}
+
+
+def total_ram_gb() -> float:
+    """Installed memory in GB (Windows), 0 when unknown."""
+    class MemoryStatus(C.Structure):
+        _fields_ = [("length", C.c_uint32), ("load", C.c_uint32), ("total", C.c_uint64), ("avail", C.c_uint64),
+                    ("total_page", C.c_uint64), ("avail_page", C.c_uint64), ("total_virtual", C.c_uint64),
+                    ("avail_virtual", C.c_uint64), ("avail_ext", C.c_uint64)]
+    try:
+        m = MemoryStatus()
+        m.length = C.sizeof(MemoryStatus)
+        if C.windll.kernel32.GlobalMemoryStatusEx(C.byref(m)):
+            return m.total / 1024 ** 3
+    except (AttributeError, OSError):
+        pass
+    return 0.0
+
+
+def cpu_bench_ms() -> float:
+    """A fixed bit of Python work; ~15 ms on a recent desktop CPU, 60+ ms on a slow laptop."""
+    t0 = time.perf_counter()
+    x = 0
+    for i in range(200_000):
+        x = (x + i * i) % 1_000_003
+    return (time.perf_counter() - t0) * 1000
+
+
+def measure_device() -> dict:
+    try:
+        desktop = pygame.display.get_desktop_sizes()[0]
+    except (pygame.error, IndexError):
+        desktop = (1920, 1080)
+    return {"cores": os.cpu_count() or 2, "ram_gb": round(total_ram_gb(), 1), "desktop": tuple(desktop),
+            "bench_ms": round(min(cpu_bench_ms() for _ in range(3)), 1)}
+
+
+def device_tier(info: dict) -> str:
+    """guclu / orta / zayif from cores, memory and the CPU test (2 points each)."""
+    cores, ram, bench = info.get("cores", 2), info.get("ram_gb", 0), info.get("bench_ms", 100)
+    score = (2 if cores >= 8 else 1 if cores >= 4 else 0)
+    score += (2 if ram >= 12 else 1 if ram >= 6 or ram == 0 else 0)
+    score += (2 if bench < 25 else 1 if bench < 60 else 0)
+    return "guclu" if score >= 5 else "orta" if score >= 3 else "zayif"
+
+
+def tuned_settings(info: dict, tier: str) -> dict:
+    """Settings that suit a PC: window as big as fits, audio latency and PS2 threads by power,
+    smoothing on big screens, lighter menu on weak machines."""
+    w, h = info.get("desktop", (1920, 1080))
+    scale = max(2, min(4, int(min(0.85 * w / 256, 0.85 * h / 240))))
+    spare = max(2, info.get("cores", 2) - 2)
+    threads = max(t for t in (2, 3, 4, 6, 8) if t <= spare) if spare >= 2 else 2
+    return {
+        "scale": scale,
+        "smooth": h >= 1080 and tier != "zayif",
+        "latency": {"guclu": "dusuk", "orta": "orta", "zayif": "yuksek"}[tier],
+        "ps2_threads": threads,
+        "ff_speed": {"guclu": 4, "orta": 3, "zayif": 2}[tier],
+        "ui_effects": tier != "zayif",
+    }
+
+
+def device_summary(info: dict) -> str:
+    ram = f" · {info['ram_gb']:.0f} GB" if info.get("ram_gb") else ""
+    w, h = info.get("desktop", (0, 0))
+    return f"{info.get('cores', '?')} çekirdek{ram} · {w}x{h}"
 
 
 def read_json(path: Path, default):
@@ -1100,6 +1192,10 @@ class SettingsScreen:
         bioses = ["otomatik"] + ps2_bios_files()
         rows.append(("cycle", "PS2 BIOS", lambda: s["ps2_bios"][:34], "ps2_bios", bioses))
         rows.append(("cycle", "Çizim iş parçacığı (hız)", lambda: str(s["ps2_threads"]), "ps2_threads", [2, 3, 4, 6, 8]))
+        rows.append(("header", f"PERFORMANS   ({device_summary(self.app.device)})"))
+        rows.append(("cycle", "Cihaz profili", self.app.profile_text, "device_profile", ["otomatik"] + PROFILES))
+        rows.append(("action", "Bu bilgisayara göre yeniden ayarla", self.app.auto_tune))
+        rows.append(("toggle", "Menü efektleri", "ui_effects"))
         rows.append(("header", "OYUN"))
         rows.append(("cycle", "Hızlı ileri hızı (TAB)", lambda: f"{s['ff_speed']}x", "ff_speed", [2, 3, 4, 6]))
         rows.append(("cycle", "Otomatik kayıt", lambda: f"{s['autosave_sec']} sn", "autosave_sec", [10, 20, 30, 60]))
@@ -1122,6 +1218,8 @@ class SettingsScreen:
             return f"{info['version']} hazır · ENTER ›" if info else "Yeni sürüm yok"
         if row[0] == "action" and row[1] == "Şimdi denetle":
             return "Denetleniyor…" if self.app.update_state == "checking" else "ENTER ›"
+        if row[0] == "action" and row[1] == "Bu bilgisayara göre yeniden ayarla":
+            return "ENTER ›"
         if row[0] == "action" and row[1].endswith("…"):
             return "ENTER ›"
         return ""
@@ -1167,9 +1265,7 @@ class SettingsScreen:
     def draw(self, screen, fonts):
         f_big, f_mid, f_small = fonts
         sw, sh = screen.get_size()
-        ov = pygame.Surface((sw, sh), pygame.SRCALPHA)
-        ov.fill((4, 6, 26, 245))
-        screen.blit(ov, (0, 0))
+        shade(screen, (4, 6, 26, 245))
         screen.blit(f_big.render("AYARLAR", True, (225, 230, 245)), (40, 24))
         hint = f_small.render("↑↓ seç · ←→ değiştir · ENTER uygula · fare ile tıklanabilir · ESC kapat", True, (130, 145, 190))
         screen.blit(hint, (40, 76))
@@ -1406,9 +1502,7 @@ class ControllerScreen:
         f_big, f_mid, f_small = fonts
         sw, sh = screen.get_size()
         draw_backdrop(screen, time.time() % 10000)
-        dim = pygame.Surface((sw, sh), pygame.SRCALPHA)
-        dim.fill((4, 6, 26, 200))
-        screen.blit(dim, (0, 0))
+        shade(screen, (4, 6, 26, 200))
         screen.blit(f_big.render("KONTROLCÜ AYARLARI", True, (225, 230, 245)), (40, 18))
 
         # Player tabs, with the pad assigned to each
@@ -1630,9 +1724,7 @@ class CheatScreen:
     def draw(self, screen, fonts):
         f_big, f_mid, f_small = fonts
         sw, sh = screen.get_size()
-        ov = pygame.Surface((sw, sh), pygame.SRCALPHA)
-        ov.fill((4, 6, 26, 245))
-        screen.blit(ov, (0, 0))
+        shade(screen, (4, 6, 26, 245))
         screen.blit(f_big.render("HİLELER", True, (225, 230, 245)), (40, 22))
         src = f"  ·  kaynak: {self.app.cheat_source}" if self.app.cheat_source else ""
         hint = f"ENTER/tıkla: aç-kapat · DELETE: sil · ESC: kapat{src}"
@@ -1734,9 +1826,7 @@ class CoresScreen:
         f_big, f_mid, f_small = fonts
         sw, sh = screen.get_size()
         draw_backdrop(screen, time.time() % 10000)
-        dim = pygame.Surface((sw, sh), pygame.SRCALPHA)
-        dim.fill((4, 6, 26, 200))
-        screen.blit(dim, (0, 0))
+        shade(screen, (4, 6, 26, 200))
         screen.blit(f_big.render("ÇEKİRDEKLER", True, (225, 230, 245)), (40, 22))
         hint = "Emülatör çekirdekleri libretro'nun resmi sunucusundan indirilir · ENTER/A indir · ESC/B kapat"
         screen.blit(f_small.render(hint, True, (130, 145, 190)), (40, 76))
@@ -1792,7 +1882,12 @@ class App:
             pygame.display.set_icon(pygame.image.load(str(ASSETS / "icon.png")))
         except (pygame.error, FileNotFoundError):
             pass
+        fresh_install = not SETTINGS_PATH.exists()
         self.settings = load_settings()
+        self.device = measure_device()
+        if fresh_install:  # first start on this PC: pick settings for it (existing users keep theirs)
+            self.apply_profile(quiet=True)
+        EFFECTS["on"] = self.settings["ui_effects"]
         flags = pygame.RESIZABLE | (pygame.FULLSCREEN if self.settings["start_fullscreen"] else 0)
         self.screen = pygame.display.set_mode((0, 0) if flags & pygame.FULLSCREEN else (W0, H0), flags)
         self.clock = pygame.time.Clock()
@@ -1858,12 +1953,41 @@ class App:
         except OSError as e:
             self.toast(f"Ayarlar kaydedilemedi: {e}")
 
+    def profile_tier(self) -> str:
+        p = self.settings["device_profile"]
+        return p if p in PROFILES else device_tier(self.device)
+
+    def profile_text(self) -> str:
+        p = self.settings["device_profile"]
+        tier = PROFILE_LABEL[self.profile_tier()]
+        return f"Otomatik ({tier})" if p == "otomatik" else tier
+
+    def apply_profile(self, quiet=False):
+        """Set the performance-related settings for the current profile and save them."""
+        tuned = tuned_settings(self.device, self.profile_tier())
+        self.settings.update(tuned)
+        EFFECTS["on"] = tuned["ui_effects"]
+        self.save_settings()
+        if not quiet:
+            self.toast(f"Ayarlar bu bilgisayara göre yapıldı: {PROFILE_LABEL[self.profile_tier()]}", 4)
+
+    def auto_tune(self):
+        self.device = measure_device()
+        self.settings["device_profile"] = "otomatik"
+        self.apply_profile()
+        if self.settings_screen:
+            self.settings_screen.rows = self.settings_screen._rows()
+
     def settings_changed(self, row):
         key = row[3] if row[0] == "cycle" else row[2]
         if key == "latency" and self.audio:
             self.audio.retarget()
         if key == "scale" and self.core and not (self.screen.get_flags() & pygame.FULLSCREEN):
             self.resize_for_game()
+        if key == "device_profile":
+            self.apply_profile()
+        if key == "ui_effects":
+            EFFECTS["on"] = self.settings["ui_effects"]
         self.save_settings()
 
     def reset_controls(self):
@@ -2660,9 +2784,7 @@ class App:
     def overlay(self, title, lines):
         s = self.screen
         sw, sh = s.get_size()
-        ov = pygame.Surface((sw, sh), pygame.SRCALPHA)
-        ov.fill((2, 4, 18, 200))
-        s.blit(ov, (0, 0))
+        shade(s, (2, 4, 18, 200))
         wmax = max([self.f_big.size(title)[0]] + [self.f_small.size(line)[0] for line in lines])
         title_y = sh // 2 - 48
         card_top = title_y - 46
