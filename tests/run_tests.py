@@ -267,6 +267,33 @@ def t_library():
         check(g is not None and g["system"] == op.SYSTEMS[p.suffix.lower()][0] and "[" not in g["title"], f"scan {p.name}")
 
 
+def t_profile():
+    section("device profile (auto optimisation)")
+    machines = [  # (cores, ram GB, cpu test ms, screen) -> expected tier
+        ((16, 32, 10, (2560, 1440)), "guclu"), ((12, 16, 14, (1920, 1080)), "guclu"), ((8, 16, 20, (3840, 2160)), "guclu"),
+        ((8, 8, 30, (1920, 1080)), "orta"), ((6, 8, 40, (1920, 1080)), "orta"), ((4, 8, 50, (1366, 768)), "orta"),
+        ((4, 16, 20, (1920, 1080)), "guclu"), ((4, 4, 70, (1366, 768)), "zayif"), ((2, 4, 90, (1366, 768)), "zayif"),
+        ((2, 2, 150, (1280, 720)), "zayif"), ((2, 0, 40, (1366, 768)), "zayif"), ((8, 0, 15, (1920, 1080)), "guclu"),
+    ]
+    for (cores, ram, bench, desk), want in machines:
+        info = {"cores": cores, "ram_gb": ram, "bench_ms": bench, "desktop": desk}
+        tier = op.device_tier(info)
+        check(tier == want, f"{cores} cores/{ram} GB/{bench} ms -> {want} (got {tier})")
+        t = op.tuned_settings(info, tier)
+        w, h = desk
+        check(t["scale"] in (2, 3, 4) and (256 * t["scale"] <= w or t["scale"] == 2), f"{desk}: window scale {t['scale']} fits")
+        check(t["ps2_threads"] in (2, 3, 4, 6, 8) and t["ps2_threads"] <= max(2, cores - 2), f"{cores} cores: {t['ps2_threads']} PS2 threads")
+        check(t["latency"] in op.LATENCY and t["ff_speed"] in (2, 3, 4, 6), f"{tier}: latency/ff values are valid options")
+        check(t["ui_effects"] == (tier != "zayif"), f"{tier}: menu effects {'on' if t['ui_effects'] else 'off'}")
+        check(set(t) <= set(op.DEFAULT_SETTINGS), "tuned keys are real settings")
+    check(op.tuned_settings({"desktop": (3840, 2160), "cores": 8}, "guclu")["scale"] == 4, "4K screen gets the biggest window")
+    check(op.tuned_settings({"desktop": (1366, 768), "cores": 4}, "orta")["scale"] == 2, "small laptop gets 2x")
+    check(op.tuned_settings({"desktop": (1920, 1080), "cores": 8}, "zayif")["smooth"] is False, "weak PC: no smoothing")
+    info = op.measure_device()
+    check(info["cores"] >= 1 and info["bench_ms"] > 0 and len(info["desktop"]) == 2, f"measure_device works: {op.device_summary(info)}")
+    check(op.device_tier(info) in op.PROFILES, "this PC gets a tier")
+
+
 # ───────────── the app ─────────────
 
 SIZES = [(640, 480), (800, 600), (960, 720), (1280, 720), (1366, 768), (1920, 1080), (720, 1280), (2560, 1440)]
@@ -383,6 +410,33 @@ def t_boot(app):
     check(app.core is None, "missing file does not start a core")
 
 
+def t_profile_app(app):
+    section("profile in the app")
+    app.settings["device_profile"] = "zayif"
+    app.apply_profile(quiet=True)
+    check(app.settings["latency"] == "yuksek" and op.EFFECTS["on"] is False, "pinning Zayıf applies light settings")
+    op.draw_backdrop(app.screen, 1.0)
+    a = pygame.image.tostring(app.screen, "RGB")
+    op.draw_backdrop(app.screen, 9.0)
+    check(a == pygame.image.tostring(app.screen, "RGB"), "effects off: backdrop is static")
+    app.settings["device_profile"] = "guclu"
+    app.apply_profile(quiet=True)
+    check(app.settings["latency"] == "dusuk" and op.EFFECTS["on"] is True, "pinning Güçlü applies fast settings")
+    check(app.profile_text() == "Güçlü", "profile label")
+    app.auto_tune()
+    check(app.settings["device_profile"] == "otomatik" and app.profile_text().startswith("Otomatik ("), "re-tune returns to automatic")
+    app.open_settings()
+    labels = [r[1] for r in app.settings_screen.rows]
+    check("Cihaz profili" in labels and "Bu bilgisayara göre yeniden ayarla" in labels, "PERFORMANS rows in settings")
+    i = labels.index("Cihaz profili")
+    app.settings_screen.sel = i
+    app.settings_screen.change(1)
+    check(app.settings["device_profile"] in op.PROFILES, "cycling the profile row changes it")
+    app.settings_screen = None
+    fresh = op.SETTINGS_PATH.exists()
+    check(fresh, "settings were saved")
+
+
 def main():
     started = time.time()
     t_systems()
@@ -394,11 +448,13 @@ def main():
     t_playtime()
     t_settings()
     t_library()
+    t_profile()
     app = op.App(["omniplay"])
     app.settings["library_dirs"] = [str(TMP / "lib")]
     t_screens(app)
     t_menu_states(app)
     t_boot(app)
+    t_profile_app(app)
     pygame.quit()
     section("done")
     print(f"OmniPlay PC: {passed} passed, {failed} failed ({time.time() - started:.1f} s)")

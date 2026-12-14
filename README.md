@@ -36,6 +36,7 @@ OmniPlay BIOS dosyası içermez ve sağlamaz.
 - **Kayıt:** oyun içi kayıtlar otomatik saklanır; F2 hızlı kayıt, F4 hızlı yükleme.
 - **Görüntü ve ses:** en-boy oranı, piksel yumuşatma, scanline, ses seviyesi, çıkış aygıtı, gecikme.
 - **Otomatik güncelleme:** yeni sürüm çıkınca menüde haber verir, F10 ile kurar.
+- **Otomatik optimizasyon:** bilgisayarına göre kendi ayarlarını yapar (Ayarlar → PERFORMANS).
 
 ![Kontrolcü ayarları](docs/controller.png)
 
@@ -59,7 +60,7 @@ python omniplay.py
 ```
 Paketleme: `pip install pyinstaller` → `pyinstaller --onedir --windowed --name OmniPlay --icon assets/omniplay.ico --add-data "assets;assets" omniplay.py`.
 
-Testler: `python tests/run_tests.py` (480 kontrol; arayüz ekranları, IPS yamaları, hileler, kütüphane, kendi yaptığımız NES test programıyla çekirdek açılışı).
+Testler: `python tests/run_tests.py` (565 kontrol; arayüz ekranları, IPS yamaları, hileler, kütüphane, kendi yaptığımız NES test programıyla çekirdek açılışı).
 Kurulum dosyası: [Inno Setup 6](https://jrsoftware.org/isinfo.php) ile `installer/OmniPlay.iss`.
 
 ## Yasal not · Legal
@@ -80,5 +81,9 @@ their own licenses. OmniPlay is not affiliated with Nintendo, Sony, Sega, NEC or
 - Yeni logo ve tasarım: lacivert dalgalı arka plan, cam paneller, sistem renkleriyle rozetler.
 - Düzeltme: NES (FCEUmm) ve 32 bit görüntü veren diğer çekirdeklerde oyun ekranının siyah kalabilmesi giderildi.
 - Kurulum dosyası yeni simge ve görsellerle.
-- 480 kontrollük otomatik test paketi.
+- **Otomatik optimizasyon:** ilk açılışta bilgisayarı ölçer (çekirdek, RAM, ekran, kısa hız testi), Güçlü / Orta / Zayıf
+  profili seçer ve pencere boyutu, ses gecikmesi, PS2 iş parçacığı, hızlı ileri ve menü efektlerini ona göre ayarlar.
+  Ayarlar → PERFORMANS'tan profil sabitlenebilir ya da yeniden ölçülebilir.
+- 4K ekranlarda menü 2 kat daha hızlı çiziliyor.
+- 565 kontrollük otomatik test paketi.
 
