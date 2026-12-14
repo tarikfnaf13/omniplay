@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" width="220" alt="OmniPlay logo"></p>
+
 # OmniPlay
 
 **Sürükle, bırak, oyna.** Türkçe arayüzlü, ücretsiz ve açık kaynaklı bir retro oyun oynatıcısı.
@@ -55,7 +57,9 @@ OmniPlay BIOS dosyası içermez ve sağlamaz.
 pip install pygame==2.6.1
 python omniplay.py
 ```
-Paketleme: `pip install pyinstaller` → `pyinstaller --onedir --windowed --name OmniPlay omniplay.py`.
+Paketleme: `pip install pyinstaller` → `pyinstaller --onedir --windowed --name OmniPlay --icon assets/omniplay.ico --add-data "assets;assets" omniplay.py`.
+
+Testler: `python tests/run_tests.py` (480 kontrol; arayüz ekranları, IPS yamaları, hileler, kütüphane, kendi yaptığımız NES test programıyla çekirdek açılışı).
 Kurulum dosyası: [Inno Setup 6](https://jrsoftware.org/isinfo.php) ile `installer/OmniPlay.iss`.
 
 ## Yasal not · Legal
@@ -70,3 +74,11 @@ their own licenses. OmniPlay is not affiliated with Nintendo, Sony, Sega, NEC or
 
 ## Lisans · License
 [GPLv3](LICENSE) · © 2026 tarikfnaf13
+
+## Sürüm notları · Changelog
+**0.2.0**
+- Yeni logo ve tasarım: lacivert dalgalı arka plan, cam paneller, sistem renkleriyle rozetler.
+- Düzeltme: NES (FCEUmm) ve 32 bit görüntü veren diğer çekirdeklerde oyun ekranının siyah kalabilmesi giderildi.
+- Kurulum dosyası yeni simge ve görsellerle.
+- 480 kontrollük otomatik test paketi.
+

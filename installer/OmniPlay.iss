@@ -4,7 +4,7 @@
 ; buildbot), no BIOS files, no games, no personal data (saves, cheats, settings).
 
 #define AppName "OmniPlay"
-#define AppVersion "0.1.0"
+#define AppVersion "0.2.0"
 #define AppPublisher "tarikfnaf13"
 #define AppURL "https://github.com/tarikfnaf13"
 #define SourceDir "..\dist\OmniPlay"
@@ -28,6 +28,9 @@ OutputBaseFilename=OmniPlay-Setup-{#AppVersion}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=..\assets\omniplay.ico
+WizardImageFile=wizard-side.bmp
+WizardSmallImageFile=wizard-small.bmp
 UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\OmniPlay.exe
 ; Updates: a newer setup with the same AppId installs over the old one; a running

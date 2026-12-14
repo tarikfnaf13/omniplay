@@ -65,7 +65,7 @@ RECENT_PATH = BASE / "recent.json"
 SETTINGS_PATH = BASE / "settings.json"
 STATS_PATH = BASE / "stats.json"
 ERROR_LOG = BASE / "error.log"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
 UPDATE_REPO = "tarikfnaf13/omniplay"  # GitHub repo whose Releases carry OmniPlay-Setup-<version>.exe
 CORE_URL = "https://buildbot.libretro.com/nightly/windows/x86_64/latest/{name}.zip"
 PCSX2_BIOS_DIR = Path.home() / "Documents" / "PCSX2" / "bios"
@@ -90,6 +90,133 @@ SYSTEMS = {
 }
 
 W0, H0 = 960, 720
+
+# ───────────────────────── look ─────────────────────────
+# Colour tokens: a new brand palette only has to change these.
+THEME = {
+    "sky_top": (8, 12, 48), "sky_mid": (14, 24, 96), "sky_low": (4, 6, 26),
+    "accent": (70, 110, 255), "accent2": (120, 200, 255), "sun": (90, 130, 255),
+    "text": (240, 244, 255), "muted": (160, 172, 220), "dim": (110, 120, 170),
+    "panel": (8, 12, 46, 190), "panel_edge": (110, 140, 255, 110), "select": (40, 70, 200),
+}
+SYSTEM_COLORS = {
+    "NES": (230, 70, 70), "SNES": (150, 110, 240), "PS1": (90, 140, 255), "PS2": (60, 110, 230),
+    "MD": (60, 70, 90), "SMS": (220, 60, 90), "GG": (60, 170, 200), "GB": (130, 170, 60),
+    "GBC": (200, 90, 200), "GBA": (110, 90, 230), "PCE": (240, 140, 50),
+}
+ASSETS = Path(getattr(sys, "_MEIPASS", BASE)) / "assets"
+_look_cache: dict = {}
+
+
+def _vgradient(size, stops) -> pygame.Surface:
+    """Vertical gradient through [(pos 0..1, rgb), ...]."""
+    w, h = size
+    surf = pygame.Surface((1, h))
+    for y in range(h):
+        k = y / max(1, h - 1)
+        for (p0, c0), (p1, c1) in zip(stops, stops[1:]):
+            if p0 <= k <= p1:
+                f = (k - p0) / max(1e-6, p1 - p0)
+                surf.set_at((0, y), [int(a + (b - a) * f) for a, b in zip(c0, c1)])
+                break
+    return pygame.transform.scale(surf, (w, h))
+
+
+def _glow(radius: int, color) -> pygame.Surface:
+    """Soft round light, cached per radius/colour."""
+    key = ("glow", radius, color)
+    if key not in _look_cache:
+        surf = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
+        for r in range(radius, 0, -2):
+            a = int(70 * (1 - r / radius) ** 2)
+            pygame.draw.circle(surf, (*color, a), (radius, radius), r)
+        _look_cache[key] = surf
+    return _look_cache[key]
+
+
+def draw_backdrop(s: pygame.Surface, t: float) -> None:
+    """Brand backdrop: the wavy OmniPlay wallpaper scaled to cover the window, darkened for legibility,
+    with a soft light drifting across it. Falls back to a navy gradient when the image is missing."""
+    sw, sh = s.get_size()
+    key = ("bg", sw, sh)
+    if key not in _look_cache:
+        _look_cache.clear()
+        bg = None
+        try:
+            img = pygame.image.load(str(ASSETS / "wallpaper.png")).convert()
+            k = max(sw / img.get_width(), sh / img.get_height())
+            img = pygame.transform.smoothscale(img, (int(img.get_width() * k) + 1, int(img.get_height() * k) + 1))
+            bg = pygame.Surface((sw, sh))
+            bg.blit(img, ((sw - img.get_width()) // 2, (sh - img.get_height()) // 2))
+        except (pygame.error, FileNotFoundError):
+            bg = _vgradient((sw, sh), [(0, THEME["sky_top"]), (0.6, THEME["sky_mid"]), (1, THEME["sky_low"])])
+        shade = _vgradient((sw, sh), [(0, (0, 0, 0)), (1, (0, 0, 0))])
+        shade.set_alpha(110)
+        bg.blit(shade, (0, 0))
+        _look_cache[key] = bg
+    s.blit(_look_cache[key], (0, 0))
+    glow = _glow(int(sh * 0.5), (40, 70, 200))
+    x = int(sw * (0.5 + 0.35 * math.sin(t * 0.15)))
+    y = int(sh * (0.45 + 0.15 * math.cos(t * 0.11)))
+    s.blit(glow, glow.get_rect(center=(x, y)))
+
+
+def panel(s: pygame.Surface, rect, radius: int = 12, fill=None, edge=None) -> None:
+    """Translucent 'glass' panel with a thin bright edge."""
+    rect = pygame.Rect(rect)
+    surf = pygame.Surface(rect.size, pygame.SRCALPHA)
+    pygame.draw.rect(surf, fill or THEME["panel"], surf.get_rect(), border_radius=radius)
+    pygame.draw.rect(surf, edge or THEME["panel_edge"], surf.get_rect(), 1, border_radius=radius)
+    s.blit(surf, rect.topleft)
+
+
+def gradient_rect(s: pygame.Surface, rect, c0, c1, radius: int = 8, alpha: int = 255) -> None:
+    """Horizontal gradient pill (selected rows, active tabs)."""
+    rect = pygame.Rect(rect)
+    if rect.w <= 0 or rect.h <= 0:
+        return
+    key = ("grad", rect.size, c0, c1, radius, alpha)
+    if key not in _look_cache:
+        g = pygame.Surface((rect.w, 1), pygame.SRCALPHA)
+        for x in range(rect.w):
+            f = x / max(1, rect.w - 1)
+            g.set_at((x, 0), (*[int(a + (b - a) * f) for a, b in zip(c0, c1)], alpha))
+        g = pygame.transform.scale(g, rect.size)
+        mask = pygame.Surface(rect.size, pygame.SRCALPHA)
+        pygame.draw.rect(mask, (255, 255, 255, 255), mask.get_rect(), border_radius=radius)
+        g.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+        _look_cache[key] = g
+    s.blit(_look_cache[key], rect.topleft)
+
+
+def gradient_text(font, text: str, c0, c1) -> pygame.Surface:
+    """Text filled with a left-to-right gradient."""
+    base = font.render(text, True, (255, 255, 255))
+    g = pygame.Surface(base.get_size(), pygame.SRCALPHA)
+    gradient_rect(g, g.get_rect(), c0, c1, radius=0)
+    base.blit(g, (0, 0), special_flags=pygame.BLEND_RGBA_MULT)
+    return base
+
+
+def load_logo(height: int):
+    """Brand logo (white mark + OMNIPLAY wordmark from assets/) at a height, or None without the files."""
+    key = ("logo", height)
+    if key not in _look_cache:
+        img = None
+        try:
+            mark = pygame.image.load(str(ASSETS / "logo-mark.png")).convert_alpha()
+            word = pygame.image.load(str(ASSETS / "logo-word.png")).convert_alpha()
+            mark = pygame.transform.smoothscale(mark, (int(mark.get_width() * height / mark.get_height()), height))
+            wh = int(height * 0.42)
+            word = pygame.transform.smoothscale(word, (int(word.get_width() * wh / word.get_height()), wh))
+            img = pygame.Surface((mark.get_width() + 14 + word.get_width(), height), pygame.SRCALPHA)
+            img.blit(mark, (0, 0))
+            img.blit(word, (mark.get_width() + 14, (height - wh) // 2 + 2))
+        except (pygame.error, FileNotFoundError):
+            img = None
+        _look_cache[key] = img
+    return _look_cache[key]
+
 
 # ───────────────────────── libretro ABI ─────────────────────────
 
@@ -796,19 +923,20 @@ class Core:
         row = width * bpp
         if pitch != row:
             raw = b"".join(raw[y * pitch:y * pitch + row] for y in range(height))
+        # XRGB8888's top byte is padding, not alpha: a "BGRA" surface would treat it as fully transparent.
         if bpp == 4:
-            surf = pygame.image.frombuffer(raw, (width, height), "BGRA")
+            surf = pygame.Surface((width, height), 0, 32, (0xFF0000, 0x00FF00, 0x0000FF, 0))
         else:
             masks = (0xF800, 0x07E0, 0x001F, 0) if self.pixel_format == PIXEL_RGB565 else (0x7C00, 0x03E0, 0x001F, 0)
             surf = pygame.Surface((width, height), 0, 16, masks)
-            buf = surf.get_buffer()
-            sp = surf.get_pitch()
-            if sp == row:
-                buf.write(raw, 0)
-            else:
-                for y in range(height):
-                    buf.write(raw[y * row:(y + 1) * row], y * sp)
-            del buf
+        buf = surf.get_buffer()
+        sp = surf.get_pitch()
+        if sp == row:
+            buf.write(raw, 0)
+        else:
+            for y in range(height):
+                buf.write(raw[y * row:(y + 1) * row], y * sp)
+        del buf
         self.frame = surf
 
     def _sample(self, left, right):
@@ -1040,7 +1168,7 @@ class SettingsScreen:
         f_big, f_mid, f_small = fonts
         sw, sh = screen.get_size()
         ov = pygame.Surface((sw, sh), pygame.SRCALPHA)
-        ov.fill((6, 8, 22, 240))
+        ov.fill((4, 6, 26, 245))
         screen.blit(ov, (0, 0))
         screen.blit(f_big.render("AYARLAR", True, (225, 230, 245)), (40, 24))
         hint = f_small.render("↑↓ seç · ←→ değiştir · ENTER uygula · fare ile tıklanabilir · ESC kapat", True, (130, 145, 190))
@@ -1061,7 +1189,7 @@ class SettingsScreen:
                 continue
             rect = pygame.Rect(40, y, sw - 80, row_h - 4)
             if idx == self.sel:
-                pygame.draw.rect(screen, (40, 70, 140), rect, border_radius=4)
+                pygame.draw.rect(screen, THEME["select"], rect, border_radius=4)
             screen.blit(f_small.render(row[1], True, (230, 235, 250)), (rect.x + 12, y + 5))
             v = f_small.render(self.value_text(row), True, (170, 200, 255))
             vx = rect.right - v.get_width() - 12
@@ -1277,7 +1405,10 @@ class ControllerScreen:
     def draw(self, screen, fonts):
         f_big, f_mid, f_small = fonts
         sw, sh = screen.get_size()
-        screen.fill((8, 10, 26))
+        draw_backdrop(screen, time.time() % 10000)
+        dim = pygame.Surface((sw, sh), pygame.SRCALPHA)
+        dim.fill((4, 6, 26, 200))
+        screen.blit(dim, (0, 0))
         screen.blit(f_big.render("KONTROLCÜ AYARLARI", True, (225, 230, 245)), (40, 18))
 
         # Player tabs, with the pad assigned to each
@@ -1288,7 +1419,7 @@ class ControllerScreen:
             label = f"OYUNCU {port + 1}"
             surf = f_mid.render(label, True, (240, 245, 255) if self.port == port else (120, 130, 170))
             rect = pygame.Rect(x, 66, surf.get_width() + 28, 34)
-            pygame.draw.rect(screen, (40, 70, 140) if self.port == port else (20, 26, 52), rect, border_radius=6)
+            pygame.draw.rect(screen, THEME["select"] if self.port == port else (20, 26, 52), rect, border_radius=6)
             screen.blit(surf, (x + 14, 71))
             self.tab_rects[port] = rect
             x = rect.right + 10
@@ -1370,7 +1501,7 @@ class ControllerScreen:
         for i, ((name, lbl), w) in enumerate(zip(self.ACTIONS, widths)):
             rect = pygame.Rect(x, sh - 56, w, 34)
             active = self.sel == len(self.ORDER) + i
-            pygame.draw.rect(screen, (40, 70, 140) if active else (30, 40, 80), rect, border_radius=6)
+            pygame.draw.rect(screen, THEME["select"] if active else (30, 40, 80), rect, border_radius=6)
             pygame.draw.rect(screen, (255, 255, 255) if active else (90, 110, 180), rect, 2 if active else 1, border_radius=6)
             s = f_small.render(lbl, True, (230, 235, 250))
             screen.blit(s, s.get_rect(center=rect.center))
@@ -1500,7 +1631,7 @@ class CheatScreen:
         f_big, f_mid, f_small = fonts
         sw, sh = screen.get_size()
         ov = pygame.Surface((sw, sh), pygame.SRCALPHA)
-        ov.fill((6, 8, 22, 240))
+        ov.fill((4, 6, 26, 245))
         screen.blit(ov, (0, 0))
         screen.blit(f_big.render("HİLELER", True, (225, 230, 245)), (40, 22))
         src = f"  ·  kaynak: {self.app.cheat_source}" if self.app.cheat_source else ""
@@ -1518,7 +1649,7 @@ class CheatScreen:
             y = top + (i - self.scroll) * row_h
             rect = pygame.Rect(40, y, sw - 80, row_h - 4)
             if i == self.sel:
-                pygame.draw.rect(screen, (40, 70, 140), rect, border_radius=4)
+                pygame.draw.rect(screen, THEME["select"], rect, border_radius=4)
             if labels[i] is None:
                 c = self.app.cheats[i]
                 box = pygame.Rect(rect.x + 10, y + 6, 16, 16)
@@ -1602,7 +1733,10 @@ class CoresScreen:
     def draw(self, screen, fonts):
         f_big, f_mid, f_small = fonts
         sw, sh = screen.get_size()
-        screen.fill((8, 10, 26))
+        draw_backdrop(screen, time.time() % 10000)
+        dim = pygame.Surface((sw, sh), pygame.SRCALPHA)
+        dim.fill((4, 6, 26, 200))
+        screen.blit(dim, (0, 0))
         screen.blit(f_big.render("ÇEKİRDEKLER", True, (225, 230, 245)), (40, 22))
         hint = "Emülatör çekirdekleri libretro'nun resmi sunucusundan indirilir · ENTER/A indir · ESC/B kapat"
         screen.blit(f_small.render(hint, True, (130, 145, 190)), (40, 76))
@@ -1611,7 +1745,7 @@ class CoresScreen:
             y = 120 + i * 34
             rect = pygame.Rect(40, y, sw - 80, 30)
             if i == self.sel:
-                pygame.draw.rect(screen, (40, 70, 140), rect, border_radius=4)
+                pygame.draw.rect(screen, THEME["select"], rect, border_radius=4)
             if labels[i] is None:
                 name, systems = self.cores[i]
                 screen.blit(f_small.render(" · ".join(systems), True, (230, 235, 250)), (rect.x + 12, y + 6))
@@ -1653,7 +1787,11 @@ NAV_BUTTONS = {"up": ("hat", (0, 1)), "down": ("hat", (0, -1)), "left": ("hat", 
 class App:
     def __init__(self, argv):
         pygame.init()
-        pygame.display.set_caption("OMNIPLAY")
+        pygame.display.set_caption("OmniPlay")
+        try:
+            pygame.display.set_icon(pygame.image.load(str(ASSETS / "icon.png")))
+        except (pygame.error, FileNotFoundError):
+            pass
         self.settings = load_settings()
         flags = pygame.RESIZABLE | (pygame.FULLSCREEN if self.settings["start_fullscreen"] else 0)
         self.screen = pygame.display.set_mode((0, 0) if flags & pygame.FULLSCREEN else (W0, H0), flags)
@@ -2523,10 +2661,16 @@ class App:
         s = self.screen
         sw, sh = s.get_size()
         ov = pygame.Surface((sw, sh), pygame.SRCALPHA)
-        ov.fill((0, 0, 10, 190))
+        ov.fill((2, 4, 18, 200))
         s.blit(ov, (0, 0))
-        t = self.f_big.render(title, True, (230, 235, 255))
-        s.blit(t, t.get_rect(center=(sw // 2, sh // 2 - 30 - len(lines) * 14)))
+        wmax = max([self.f_big.size(title)[0]] + [self.f_small.size(line)[0] for line in lines])
+        title_y = sh // 2 - 48
+        card_top = title_y - 46
+        card = pygame.Rect(0, card_top, min(sw - 40, wmax + 80), sh // 2 + max(0, len(lines) - 1) * 26 + 34 - card_top)
+        card.centerx = sw // 2
+        panel(s, card, radius=18, fill=(8, 12, 46, 240), edge=(*THEME["accent"], 170))
+        t = gradient_text(self.f_big, title, THEME["accent"], THEME["accent2"])
+        s.blit(t, t.get_rect(center=(sw // 2, title_y)))
         for i, line in enumerate(lines):
             r = self.f_small.render(line, True, (170, 185, 230))
             s.blit(r, r.get_rect(center=(sw // 2, sh // 2 + i * 26)))
@@ -2535,46 +2679,62 @@ class App:
         """Main menu. Kept in one place so a new visual design only has to replace this method."""
         s = self.screen
         sw, sh = s.get_size()
-        for y in range(0, sh, 4):
-            k = y / sh
-            s.fill((int(8 + 12 * (1 - k)), int(10 + 16 * (1 - k)), int(26 + 40 * (1 - k))), (0, y, sw, 4))
-        title = self.f_big.render("OMNIPLAY", True, (225, 230, 245))
-        s.blit(title, (40, 22))
-        s.blit(self.f_small.render(f"v{APP_VERSION}", True, (110, 125, 170)), (48 + title.get_width(), 40))
+        T = THEME
+        draw_backdrop(s, t)
+
+        # Header: logo (or gradient wordmark), version, hint
+        logo = load_logo(56)
+        if logo:
+            s.blit(logo, (40, 18))
+            hx = 40 + logo.get_width() + 14
+        else:
+            title = gradient_text(self.f_big, "OMNIPLAY", T["accent"], T["accent2"])
+            s.blit(title, (40, 22))
+            hx = 48 + title.get_width()
+        ver = self.f_small.render(f"v{APP_VERSION}", True, T["muted"])
+        vr = pygame.Rect(hx, 34, ver.get_width() + 16, ver.get_height() + 6)
+        panel(s, vr, radius=10)
+        s.blit(ver, (vr.x + 8, vr.y + 3))
         if self.update_info:
-            u = self.f_small.render(f"Yeni sürüm {self.update_info['version']} hazır — F10 ile güncelle",
-                                    True, (120, 230, 150))
-            s.blit(u, (sw - u.get_width() - 40, 40))
+            u = self.f_small.render(f"Yeni sürüm {self.update_info['version']} hazır — F10 ile güncelle", True, (20, 20, 30))
+            ur = pygame.Rect(sw - u.get_width() - 56, 32, u.get_width() + 20, u.get_height() + 10)
+            gradient_rect(s, ur, (120, 240, 170), T["accent2"], radius=10)
+            s.blit(u, (ur.x + 10, ur.y + 5))
         n_sys = len({v[0] for v in SYSTEMS.values()})
-        s.blit(self.f_small.render(f"{n_sys} sistem · ROM'u pencereye sürükle bırak · Ctrl+O dosya seç",
-                                   True, (130, 150, 210)), (44, 70))
+        s.blit(self.f_small.render(f"{n_sys} sistem · ROM'u pencereye sürükle bırak · Ctrl+O dosya seç", True, T["muted"]), (44, 82))
 
         # Tabs
         x = 40
         counts = {"library": len(self.library), "recent": len(self.recent), "favorites": len(self.settings["favorites"])}
         for tab, label in (("library", "KÜTÜPHANE"), ("recent", "SON OYNANANLAR"), ("favorites", "FAVORİLER")):
             active = self.tab == tab
-            surf = self.f_mid.render(f"{label} ({counts[tab]})", True, (240, 245, 255) if active else (120, 130, 170))
-            rect = pygame.Rect(x, 100, surf.get_width() + 24, 34)
-            pygame.draw.rect(s, (40, 70, 140) if active else (20, 26, 52), rect, border_radius=6)
-            s.blit(surf, (x + 12, 105))
-            x = rect.right + 8
+            surf = self.f_mid.render(f"{label} ({counts[tab]})", True, T["text"] if active else T["muted"])
+            rect = pygame.Rect(x, 110, surf.get_width() + 28, 36)
+            if active:
+                glow = _glow(rect.w // 2 + 10, T["accent"])
+                s.blit(glow, glow.get_rect(center=rect.center))
+                gradient_rect(s, rect, T["accent"], (30, 40, 170), radius=18)
+            else:
+                panel(s, rect, radius=18)
+            s.blit(surf, surf.get_rect(center=rect.center))
+            x = rect.right + 10
 
         # Search box
-        box = pygame.Rect(40, 144, sw - 80, 30)
-        pygame.draw.rect(s, (16, 22, 48), box, border_radius=6)
-        pygame.draw.rect(s, (70, 90, 150), box, 1, border_radius=6)
+        box = pygame.Rect(40, 158, sw - 80, 34)
+        panel(s, box, radius=17, edge=(*T["accent2"], 150) if self.query else None)
         cursor = "_" if int(t * 2) % 2 else " "
         qtext = f"Ara: {self.query}{cursor}" if self.query else "Aramak için yazmaya başla…"
-        s.blit(self.f_small.render(qtext, True, (230, 235, 250) if self.query else (110, 120, 160)), (box.x + 12, box.y + 6))
+        s.blit(self.f_small.render(qtext, True, T["text"] if self.query else T["dim"]), (box.x + 18, box.y + 8))
         if self.pending_ips:
             m3 = self.f_small.render(f"Bekleyen yama: {self.pending_ips.name}", True, (255, 210, 120))
-            s.blit(m3, (box.right - m3.get_width() - 12, box.y + 6))
+            s.blit(m3, (box.right - m3.get_width() - 16, box.y + 8))
 
-        # Game list
+        # Game list on a glass panel
         games = self.visible_games()
-        top, row_h = 186, 32
-        visible = max(3, (sh - top - 50) // row_h)
+        top, row_h = 214, 36
+        list_box = pygame.Rect(40, top - 10, sw - 80, sh - top - 46)
+        panel(s, list_box, radius=14)
+        visible = max(3, (list_box.h - 12) // row_h)
         self.list_sel = min(self.list_sel, max(0, len(games) - 1))
         if self.list_sel < self.list_scroll:
             self.list_scroll = self.list_sel
@@ -2584,29 +2744,30 @@ class App:
         for i, g in enumerate(games[self.list_scroll:self.list_scroll + visible]):
             idx = self.list_scroll + i
             y = top + i * row_h
-            rect = pygame.Rect(40, y, sw - 80, row_h - 4)
+            rect = pygame.Rect(list_box.x + 8, y - 4, list_box.w - 16, row_h - 4)
             if idx == self.list_sel:
-                pygame.draw.rect(s, (40, 70, 140), rect, border_radius=4)
-            badge = pygame.Rect(rect.x + 8, y + 4, 54, 20)
-            pygame.draw.rect(s, (60, 80, 140), badge, border_radius=3)
-            b = self.f_small.render(g["system"], True, (240, 245, 255))
+                gradient_rect(s, rect, (60, 95, 240), (20, 26, 110), radius=10, alpha=235)
+                pygame.draw.rect(s, T["accent2"], (rect.x, rect.y + 6, 4, rect.h - 12), border_radius=2)
+            badge = pygame.Rect(rect.x + 12, rect.y + 6, 56, 20)
+            pygame.draw.rect(s, SYSTEM_COLORS.get(g["system"], (90, 90, 140)), badge, border_radius=10)
+            b = self.f_small.render(g["system"], True, (255, 255, 255))
             s.blit(b, b.get_rect(center=badge.center))
-            tx = rect.x + 74
+            tx = rect.x + 80
             if g["path"] in favs:  # drawn star: the UI font has no ★ glyph
-                cx, cy, r1, r2 = tx + 7, y + 14, 7, 3
+                cx, cy, r1, r2 = tx + 7, rect.y + 16, 7, 3
                 pts = [(cx + (r1 if k % 2 == 0 else r2) * math.sin(k * math.pi / 5),
                         cy - (r1 if k % 2 == 0 else r2) * math.cos(k * math.pi / 5)) for k in range(10)]
                 pygame.draw.polygon(s, (255, 210, 90), pts)
                 tx += 20
             title = g["title"]
-            if len(title) > 68:
-                title = title[:67] + "…"
-            s.blit(self.f_small.render(title, True, (230, 235, 250)), (tx, y + 5))
+            if len(title) > 66:
+                title = title[:65] + "…"
+            s.blit(self.f_small.render(title, True, T["text"]), (tx, rect.y + 7))
             st = self.stats.get(g["path"], {})
             pt = fmt_playtime(st.get("secs", 0))
             if pt:
-                v = self.f_small.render(pt, True, (140, 160, 210))
-                s.blit(v, (rect.right - v.get_width() - 10, y + 5))
+                v = self.f_small.render(pt, True, T["muted"])
+                s.blit(v, (rect.right - v.get_width() - 12, rect.y + 7))
         if not games:
             if self.query:
                 msg = f"'{self.query}' ile eşleşen oyun yok (ESC aramayı temizler)"
@@ -2616,10 +2777,11 @@ class App:
                 msg = "Favori yok: listede bir oyunda F2 (kolda Y) ile ekle"
             else:
                 msg = "Burada henüz oyun yok"
-            s.blit(self.f_small.render(msg, True, (150, 160, 200)), (44, top + 8))
+            m = self.f_small.render(msg, True, T["muted"])
+            s.blit(m, m.get_rect(center=list_box.center))
 
         foot = "↑↓ seç · ←→ sekme · ENTER/A oyna · F2/Y favori · F5 yenile · F3/Start ayarlar · F1 yardım · ESC çıkış"
-        f = self.f_small.render(foot, True, (110, 120, 160))
+        f = self.f_small.render(foot, True, T["muted"])
         s.blit(f, f.get_rect(center=(sw // 2, sh - 20)))
         if self.external:
             self.overlay("PS2 OYUNU ÇALIŞIYOR", ["PCSX2 kapanınca buraya döneceksin."])
