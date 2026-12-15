@@ -340,7 +340,8 @@ void App::draw_menu(double t) {
   if (!n) {
     std::string msg = !query_.empty() ? "'" + query_ + "' ile eşleşen oyun yok (ESC aramayı temizler)"
                       : library_.empty() && view_.tab == Tab::All
-                          ? (touch_ ? "Kütüphane boş: sağ üstteki + Oyun ekle ile oyun dosyalarını seç"
+                          ? tv_ ? "Kütüphane boş: OK'a bas, oyunları telefonundan gönder"
+                          : (touch_ ? "Kütüphane boş: sağ üstteki + Oyun ekle ile oyun dosyalarını seç"
                                                : "Kütüphane boş: oyun klasörünü pencereye sürükle ya da F3 > Klasör ekle")
                       : view_.tab == Tab::Favorites ? "Favori yok: bir oyunda F2 (kolda Y) ile ekle"
                                                     : "Burada henüz oyun yok";

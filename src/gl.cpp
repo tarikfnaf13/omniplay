@@ -3,8 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
-#include <fstream>
-#include <sstream>
+#include <regex>
 
 #include "utf8.hpp"
 
@@ -12,7 +11,7 @@ namespace op::gl {
 namespace {
 
 // GL entry points beyond OpenGL 1.1 (what opengl32.dll exports on Windows), loaded at run time.
-// OpenGL ES 3.0 (Android) exports them all directly.
+// OpenGL ES 2.0 (Android) exports them all directly.
 #if defined(__ANDROID__)
 #define GLFN(type, name, gl) auto name = &gl;
 #else
@@ -25,6 +24,7 @@ GLFN(PFNGLGETSHADERIVPROC, GetShaderiv, glGetShaderiv)
 GLFN(PFNGLGETSHADERINFOLOGPROC, GetShaderInfoLog, glGetShaderInfoLog)
 GLFN(PFNGLCREATEPROGRAMPROC, CreateProgram, glCreateProgram)
 GLFN(PFNGLATTACHSHADERPROC, AttachShader, glAttachShader)
+GLFN(PFNGLBINDATTRIBLOCATIONPROC, BindAttribLocation, glBindAttribLocation)
 GLFN(PFNGLLINKPROGRAMPROC, LinkProgram, glLinkProgram)
 GLFN(PFNGLGETPROGRAMIVPROC, GetProgramiv, glGetProgramiv)
 GLFN(PFNGLGETPROGRAMINFOLOGPROC, GetProgramInfoLog, glGetProgramInfoLog)
@@ -35,13 +35,20 @@ GLFN(PFNGLGETUNIFORMLOCATIONPROC, GetUniformLocation, glGetUniformLocation)
 GLFN(PFNGLUNIFORM1IPROC, Uniform1i, glUniform1i)
 GLFN(PFNGLUNIFORM1FPROC, Uniform1f, glUniform1f)
 GLFN(PFNGLUNIFORM2FPROC, Uniform2f, glUniform2f)
-GLFN(PFNGLGENVERTEXARRAYSPROC, GenVertexArrays, glGenVertexArrays)
-GLFN(PFNGLBINDVERTEXARRAYPROC, BindVertexArray, glBindVertexArray)
-GLFN(PFNGLDELETEVERTEXARRAYSPROC, DeleteVertexArrays, glDeleteVertexArrays)
+GLFN(PFNGLGENBUFFERSPROC, GenBuffers, glGenBuffers)
+GLFN(PFNGLBINDBUFFERPROC, BindBuffer, glBindBuffer)
+GLFN(PFNGLBUFFERDATAPROC, BufferData, glBufferData)
+GLFN(PFNGLDELETEBUFFERSPROC, DeleteBuffers, glDeleteBuffers)
+GLFN(PFNGLVERTEXATTRIBPOINTERPROC, VertexAttribPointer, glVertexAttribPointer)
+GLFN(PFNGLENABLEVERTEXATTRIBARRAYPROC, EnableVertexAttribArray, glEnableVertexAttribArray)
 GLFN(PFNGLACTIVETEXTUREPROC, ActiveTexture, glActiveTexture)
 #undef GLFN
-
 #if !defined(__ANDROID__)
+// Desktop core profiles need a vertex array object; OpenGL ES 2.0 has none.
+PFNGLGENVERTEXARRAYSPROC GenVertexArrays;
+PFNGLBINDVERTEXARRAYPROC BindVertexArray;
+PFNGLDELETEVERTEXARRAYSPROC DeleteVertexArrays;
+
 template <class F>
 bool load(F& fn, const char* name) {
   fn = reinterpret_cast<F>(SDL_GL_GetProcAddress(name));
@@ -49,22 +56,28 @@ bool load(F& fn, const char* name) {
 }
 #endif
 
-/** Shaders are written for desktop GLSL 3.30; OpenGL ES 3.0 needs "#version 300 es" and a float precision. */
-std::string for_this_gl(std::string src) {
+/** Shaders are written for desktop GLSL 3.30. OpenGL ES 2.0 (every Android device, including 32-bit TV sticks
+    with a Mali-450) needs GLSL ES 1.00: attribute/varying, texture2D and gl_FragColor. */
+std::string for_this_gl(std::string src, bool vertex) {
 #if defined(__ANDROID__)
-  if (auto at = src.find("#version 330 core"); at != std::string::npos)
-    src.replace(at, 17, "#version 300 es\nprecision highp float;");
+  src = std::regex_replace(src, std::regex(R"(#version 330 core)"),
+                           "#version 100\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif");
+  src = std::regex_replace(src, std::regex(R"((^|\n)\s*in )"), vertex ? "$1attribute " : "$1varying ");
+  if (vertex) src = std::regex_replace(src, std::regex(R"((^|\n)\s*out )"), "$1varying ");
+  else src = std::regex_replace(src, std::regex(R"((^|\n)\s*out vec4 color;)"), "$1");
+  src = std::regex_replace(src, std::regex(R"(\bcolor\s*=)"), "gl_FragColor =");
+  src = std::regex_replace(src, std::regex(R"(\btexture\()"), "texture2D(");
 #endif
   return src;
 }
 
-// A triangle that covers the viewport, built from gl_VertexID (no vertex buffer needed).
+// One triangle that covers the viewport: corners (0,0) (2,0) (0,2), the visible part is 0..1.
 constexpr const char* kVertex = R"(#version 330 core
+in vec2 aPos;
 out vec2 vUV;
 void main() {
-  vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-  vUV = vec2(p.x, 1.0 - p.y);  // texture row 0 is the top of the picture
-  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+  vUV = vec2(aPos.x, 1.0 - aPos.y);  // texture row 0 is the top of the picture
+  gl_Position = vec4(aPos * 2.0 - 1.0, 0.0, 1.0);
 })";
 
 constexpr const char* kPassthrough = R"(#version 330 core
@@ -91,8 +104,8 @@ unsigned compile(unsigned type, const std::string& src, std::string& log) {
 }
 
 unsigned link(const std::string& frag, std::string& log) {
-  unsigned vs = compile(GL_VERTEX_SHADER, for_this_gl(kVertex), log);
-  unsigned fs = compile(GL_FRAGMENT_SHADER, for_this_gl(frag), log);
+  unsigned vs = compile(GL_VERTEX_SHADER, for_this_gl(kVertex, true), log);
+  unsigned fs = compile(GL_FRAGMENT_SHADER, for_this_gl(frag, false), log);
   if (!vs || !fs) {
     if (vs) DeleteShader(vs);
     if (fs) DeleteShader(fs);
@@ -101,6 +114,7 @@ unsigned link(const std::string& frag, std::string& log) {
   unsigned p = CreateProgram();
   AttachShader(p, vs);
   AttachShader(p, fs);
+  BindAttribLocation(p, 0, "aPos");
   LinkProgram(p);
   DeleteShader(vs);
   DeleteShader(fs);
@@ -125,13 +139,27 @@ bool load_functions() {
   return load(CreateShader, "glCreateShader") && load(ShaderSource, "glShaderSource") &&
          load(CompileShader, "glCompileShader") && load(GetShaderiv, "glGetShaderiv") &&
          load(GetShaderInfoLog, "glGetShaderInfoLog") && load(CreateProgram, "glCreateProgram") &&
-         load(AttachShader, "glAttachShader") && load(LinkProgram, "glLinkProgram") &&
-         load(GetProgramiv, "glGetProgramiv") && load(GetProgramInfoLog, "glGetProgramInfoLog") &&
-         load(DeleteShader, "glDeleteShader") && load(DeleteProgram, "glDeleteProgram") &&
-         load(UseProgram, "glUseProgram") && load(GetUniformLocation, "glGetUniformLocation") &&
-         load(Uniform1i, "glUniform1i") && load(Uniform1f, "glUniform1f") && load(Uniform2f, "glUniform2f") &&
+         load(AttachShader, "glAttachShader") && load(BindAttribLocation, "glBindAttribLocation") &&
+         load(LinkProgram, "glLinkProgram") && load(GetProgramiv, "glGetProgramiv") &&
+         load(GetProgramInfoLog, "glGetProgramInfoLog") && load(DeleteShader, "glDeleteShader") &&
+         load(DeleteProgram, "glDeleteProgram") && load(UseProgram, "glUseProgram") &&
+         load(GetUniformLocation, "glGetUniformLocation") && load(Uniform1i, "glUniform1i") &&
+         load(Uniform1f, "glUniform1f") && load(Uniform2f, "glUniform2f") && load(GenBuffers, "glGenBuffers") &&
+         load(BindBuffer, "glBindBuffer") && load(BufferData, "glBufferData") && load(DeleteBuffers, "glDeleteBuffers") &&
+         load(VertexAttribPointer, "glVertexAttribPointer") && load(EnableVertexAttribArray, "glEnableVertexAttribArray") &&
          load(GenVertexArrays, "glGenVertexArrays") && load(BindVertexArray, "glBindVertexArray") &&
          load(DeleteVertexArrays, "glDeleteVertexArrays") && load(ActiveTexture, "glActiveTexture");
+#endif
+}
+
+bool high_precision() {
+#if defined(__ANDROID__)
+  // Mali-400/450 class GPUs have only 16-bit floats in fragment shaders: too coarse for the sharp and CRT maths.
+  GLint range[2] = {0, 0}, precision = 0;
+  glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_FLOAT, range, &precision);
+  return precision > 0;
+#else
+  return true;
 #endif
 }
 
@@ -140,18 +168,21 @@ Shader::~Shader() {
 }
 
 bool Shader::load(const std::filesystem::path& dir, const std::string& name, std::string& log) {
+  // Without high precision the picture is drawn plainly; the texture filter gives the sharp or smooth look.
+  bool plain = !high_precision() && name != "smooth";
   size_t size = 0;
-  void* data = SDL_LoadFile(path_to_utf8(dir / path_from_utf8(name + ".frag")).c_str(), &size);  // APK assets too
+  void* data = plain ? nullptr : SDL_LoadFile(path_to_utf8(dir / path_from_utf8(name + ".frag")).c_str(), &size);
   std::string text = data ? std::string(static_cast<const char*>(data), size) : std::string();
   SDL_free(data);
   unsigned p = data ? link(text, log) : 0;
-  bool ok = p != 0;
+  bool ok = p != 0 || plain;
   if (!p) {
-    if (!data) log += "missing shader file " + name + ".frag; ";
+    if (!data && !plain) log += "missing shader file " + name + ".frag; ";
     p = link(kPassthrough, log);
   }
   if (prog_) DeleteProgram(prog_);
   prog_ = p;
+  nearest_ = plain;
   u_tex_ = GetUniformLocation(p, "uTex");
   u_src_ = GetUniformLocation(p, "uSrcSize");
   u_out_ = GetUniformLocation(p, "uOutSize");
@@ -169,24 +200,41 @@ void Shader::use(int src_w, int src_h, int out_w, int out_h, float time) const {
 
 GameTexture::~GameTexture() {
   if (tex_) glDeleteTextures(1, &tex_);
+  if (vbo_) DeleteBuffers(1, &vbo_);
+#if !defined(__ANDROID__)
   if (vao_) DeleteVertexArrays(1, &vao_);
+#endif
 }
 
 void GameTexture::upload(const std::vector<uint8_t>& rgba, int w, int h) {
   if (w <= 0 || h <= 0 || rgba.size() < static_cast<size_t>(w) * h * 4) return;
   if (!tex_) {
     glGenTextures(1, &tex_);
+    static const float tri[6] = {0, 0, 2, 0, 0, 2};
+    GenBuffers(1, &vbo_);
+    BindBuffer(GL_ARRAY_BUFFER, vbo_);
+    BufferData(GL_ARRAY_BUFFER, sizeof tri, tri, GL_STATIC_DRAW);
+#if !defined(__ANDROID__)
     GenVertexArrays(1, &vao_);
+    BindVertexArray(vao_);
+    EnableVertexAttribArray(0);
+    VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    BindVertexArray(0);
+#endif
+    BindBuffer(GL_ARRAY_BUFFER, 0);
   }
   ActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, tex_);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
   if (w != w_ || h != h_) {
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+#if defined(__ANDROID__)
+    const GLint internal = GL_RGBA;  // OpenGL ES 2.0: internal format must equal the data format
+#else
+    const GLint internal = GL_RGBA8;
+#endif
+    glTexImage2D(GL_TEXTURE_2D, 0, internal, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
     w_ = w;
     h_ = h;
   } else {
@@ -201,9 +249,20 @@ void GameTexture::draw(const Shader& sh, int x, int y, int w, int h, float time)
   sh.use(w_, h_, w, h, time);
   ActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, tex_);
+  const GLint filter = sh.nearest() ? GL_NEAREST : GL_LINEAR;
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+#if defined(__ANDROID__)
+  BindBuffer(GL_ARRAY_BUFFER, vbo_);
+  EnableVertexAttribArray(0);
+  VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+  glDrawArrays(GL_TRIANGLES, 0, 3);
+  BindBuffer(GL_ARRAY_BUFFER, 0);
+#else
   BindVertexArray(vao_);
   glDrawArrays(GL_TRIANGLES, 0, 3);
   BindVertexArray(0);
+#endif
   UseProgram(0);
 }
 
@@ -225,7 +284,11 @@ unsigned make_texture(const uint8_t* rgba, int w, int h) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+#if defined(__ANDROID__)
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+#else
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
+#endif
   return t;
 }
 

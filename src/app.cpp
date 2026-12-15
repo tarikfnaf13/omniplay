@@ -127,7 +127,7 @@ bool App::init() {
   }
   if (!opt_.shader.empty()) store_.settings.shader = opt_.shader;
 
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, platform::kMobile ? 2 : 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, platform::kMobile ? 0 : 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, platform::kMobile ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
@@ -152,7 +152,7 @@ bool App::init() {
   gl_ = SDL_GL_CreateContext(window_);
   if (!gl_ || !gl::load_functions()) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OmniPlay",
-                             platform::kMobile ? "OpenGL ES 3.0 başlatılamadı." : "OpenGL 3.3 başlatılamadı. Ekran kartı sürücünü güncellemeyi dene.", window_);
+                             platform::kMobile ? "OpenGL ES 2.0 başlatılamadı." : "OpenGL 3.3 başlatılamadı. Ekran kartı sürücünü güncellemeyi dene.", window_);
     return false;
   }
   SDL_GL_MakeCurrent(window_, gl_);
@@ -163,7 +163,7 @@ bool App::init() {
   ImGuiIO& io = ImGui::GetIO();
   io.IniFilename = nullptr;
   ImGui_ImplSDL3_InitForOpenGL(window_, gl_);
-  ImGui_ImplOpenGL3_Init(platform::kMobile ? "#version 300 es" : "#version 330 core");
+  ImGui_ImplOpenGL3_Init(platform::kMobile ? "#version 100" : "#version 330 core");
 
   ImGuiStyle& st = ImGui::GetStyle();
   st.WindowRounding = st.FrameRounding = st.GrabRounding = st.PopupRounding = st.ChildRounding = 6;
@@ -640,8 +640,21 @@ void App::handle_event(const SDL_Event& e) {
     case SDL_EVENT_QUIT: quit_ = true; return;
     case SDL_EVENT_GAMEPAD_ADDED:
       if (SDL_Gamepad* p = SDL_OpenGamepad(e.gdevice.which)) {
-        pads_.push_back(p);
-        SDL_Log("gamepad: %s", SDL_GetGamepadName(p) ? SDL_GetGamepadName(p) : "?");
+        std::string name = fold_tr(SDL_GetGamepadName(p) ? SDL_GetGamepadName(p) : "");
+        SDL_Log("gamepad: %s", name.c_str());
+        // TV boxes report their power keypad and voice-search button as gamepads: not players.
+        if (name.find("keypad") != std::string::npos || name.find("virtual") != std::string::npos ||
+            name.find("search") != std::string::npos) {
+          SDL_CloseGamepad(p);
+          return;
+        }
+        // The TV remote stays usable as a pad, but a real controller is always player 1.
+        bool remote = name.find(" rc") != std::string::npos || name.find("remote") != std::string::npos;
+        if (remote) pads_.push_back(p);
+        else pads_.insert(std::ranges::find_if(pads_, [](SDL_Gamepad* q) {
+          std::string n = fold_tr(SDL_GetGamepadName(q) ? SDL_GetGamepadName(q) : "");
+          return n.find(" rc") != std::string::npos || n.find("remote") != std::string::npos;
+        }), p);
       }
       return;
     case SDL_EVENT_FINGER_DOWN:
