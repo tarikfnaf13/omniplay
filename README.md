@@ -4,10 +4,10 @@
 
 **Sürükle, bırak, oyna.** Türkçe arayüzlü, ücretsiz ve açık kaynaklı retro oyun oynatıcısı: libretro emülatör
 çekirdeklerini kendi penceresinde çalıştırır. 1.0'dan itibaren **C++20** ile yazıldı (önceki 0.x sürümleri Python'du);
-aynı kod Windows'ta ve **Android**'de çalışır.
+aynı kod **Windows, Linux, macOS, Android ve Android TV**'de çalışır.
 
 **Drag, drop, play.** A free, open-source retro game player with a Turkish-first interface, running libretro cores.
-Since 1.0 it is written in C++20 (SDL3, OpenGL / OpenGL ES, Dear ImGui) and the same code runs on Windows and Android.
+Since 1.0 it is written in C++20 (SDL3, OpenGL / OpenGL ES, Dear ImGui) and the same code runs on Windows, Linux, macOS, Android and Android TV.
 
 **İndir:** [Releases](https://github.com/tarikfnaf13/omniplay/releases/latest) → `OmniPlay-Setup-<sürüm>.exe` ya da
 taşınabilir `.zip`. Android: [OmniPlay Mobil](https://github.com/tarikfnaf13/omniplay-mobile/releases/latest).
@@ -23,7 +23,7 @@ taşınabilir `.zip`. Android: [OmniPlay Mobil](https://github.com/tarikfnaf13/o
 | Görev | Kütüphane |
 |---|---|
 | Pencere, ses, kol, dokunmatik | SDL 3.2.30 |
-| Görüntü | OpenGL 3.3 core (Android'de OpenGL ES 3.0), GLSL shader'lar: `assets/shaders/` |
+| Görüntü | OpenGL 3.3 core (Android'de OpenGL ES 2.0), GLSL shader'lar: `assets/shaders/` |
 | Ayarlar, duraklatma menüsü | Dear ImGui 1.91.9b |
 | Ayar / kütüphane / istatistik dosyaları | nlohmann/json 3.12.0 |
 | PNG | stb_image, stb_image_write |
@@ -99,7 +99,7 @@ oynama süreleri, kayıtlar, hileler, BIOS ve indirilmiş çekirdekler aynen kal
 | ![Telefondan gönder](docs/11-gonder.png) | ![Linux](docs/linux-2-oyun.png) |
 
 ## Android
-Aynı C++ kodu Android'de de çalışır: SDL3 + **OpenGL ES 3.0** (shader'lar açılışta GLSL ES'e çevrilir),
+Aynı C++ kodu Android'de de çalışır: SDL3 + **OpenGL ES 2.0** (shader'lar açılışta GLSL ES 1.00'a çevrilir; 32 bit Mali-450 TV çubuklarında da çalışır),
 **Kotlin** `MainActivity` (SDL'nin Java katmanının üstünde) ve NDK. Çekirdekler APK'nın içindedir (internet gerekmez):
 FCEUmm, Snes9x, Gambatte, mGBA, Genesis Plus GX, Beetle PCE Fast, PCSX ReARMed (PS1).
 
