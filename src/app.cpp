@@ -408,6 +408,7 @@ bool App::start_game(const std::string& path) {
   }
   core_.set_overrides(overrides);
   core_.set_keep_loaded(g.system == "PS2");
+  core_.set_keep_565(platform::kMobile);  // TV sticks and phones: upload 16-bit pictures as they are
   std::string err;
   if (!core_.load_core(core, err) || !core_.load_game(path, err, use_patch ? &patched : nullptr)) {
     core_.unload();
@@ -547,7 +548,7 @@ void App::run_game_frames(double dt) {
   }
   if (frame_acc_ > 0.25) frame_acc_ = 0;  // after a stall (window drag) do not try to catch up
   if (core_.frame_serial() != shown_serial_) {
-    tex_->upload(core_.frame(), static_cast<int>(core_.width()), static_cast<int>(core_.height()));
+    tex_->upload(core_.frame(), static_cast<int>(core_.width()), static_cast<int>(core_.height()), core_.frame_is_565());
     shown_serial_ = core_.frame_serial();
   }
   for (auto& m : core_.messages()) toast(m, 3);

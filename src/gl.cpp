@@ -206,8 +206,9 @@ GameTexture::~GameTexture() {
 #endif
 }
 
-void GameTexture::upload(const std::vector<uint8_t>& rgba, int w, int h) {
-  if (w <= 0 || h <= 0 || rgba.size() < static_cast<size_t>(w) * h * 4) return;
+void GameTexture::upload(const std::vector<uint8_t>& px, int w, int h, bool rgb565) {
+  const size_t bpp = rgb565 ? 2 : 4;
+  if (w <= 0 || h <= 0 || px.size() < static_cast<size_t>(w) * h * bpp) return;
   if (!tex_) {
     glGenTextures(1, &tex_);
     static const float tri[6] = {0, 0, 2, 0, 0, 2};
@@ -225,20 +226,22 @@ void GameTexture::upload(const std::vector<uint8_t>& rgba, int w, int h) {
   }
   ActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, tex_);
-  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
-  if (w != w_ || h != h_) {
+  glPixelStorei(GL_UNPACK_ALIGNMENT, rgb565 ? 2 : 4);
+  const GLenum format = rgb565 ? GL_RGB : GL_RGBA, type = rgb565 ? GL_UNSIGNED_SHORT_5_6_5 : GL_UNSIGNED_BYTE;
+  if (w != w_ || h != h_ || rgb565 != rgb565_) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 #if defined(__ANDROID__)
-    const GLint internal = GL_RGBA;  // OpenGL ES 2.0: internal format must equal the data format
+    const GLint internal = static_cast<GLint>(format);  // OpenGL ES 2.0: internal format must equal the data format
 #else
-    const GLint internal = GL_RGBA8;
+    const GLint internal = rgb565 ? GL_RGB565 : GL_RGBA8;
 #endif
-    glTexImage2D(GL_TEXTURE_2D, 0, internal, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    glTexImage2D(GL_TEXTURE_2D, 0, internal, w, h, 0, format, type, px.data());
     w_ = w;
     h_ = h;
+    rgb565_ = rgb565;
   } else {
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, format, type, px.data());
   }
 }
 
