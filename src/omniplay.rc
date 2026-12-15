@@ -1,0 +1,2 @@
+// Windows resources: the OmniPlay icon for the .exe.
+IDI_ICON1 ICON "../assets/omniplay.ico"

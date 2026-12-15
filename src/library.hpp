@@ -1,0 +1,40 @@
+// Game library: scanning folders, readable titles and the small text helpers the menu shows.
+#pragma once
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace op {
+
+struct Game {
+  std::string path;    // UTF-8
+  std::string title;   // cleaned from the file name
+  std::string system;  // system code, e.g. "SNES"
+};
+
+/** Readable title from a file name stem: drops [dump tags] and a leading disc serial ("SLUS-012.34"). */
+std::string clean_title(std::string_view stem);
+
+/** Two letters for a generated cover: first letters of the first two words, else the first two letters. UTF-8 aware. */
+std::string initials(std::string_view title);
+
+/** "" (never), "<1 dk", "25 dk", "1 sa 05 dk". */
+std::string fmt_playtime(int64_t secs);
+
+/** "—" (never), "bugün", "dün", "N gün önce" or "dd.mm.yyyy", relative to now (both unix seconds, local days). */
+std::string fmt_ago(int64_t when, int64_t now);
+
+/** Every supported game under the folders (recursive), sorted by title; duplicates (same path) appear once. */
+std::vector<Game> scan_library(const std::vector<std::string>& dirs);
+
+/** The game for a single file, if its extension is supported. */
+bool game_from_path(const std::string& path, Game& out);
+
+/** Case-insensitive (ASCII + Turkish letters) substring match used by the search box. */
+bool title_matches(std::string_view title, std::string_view query);
+
+/** "major.minor.patch" → comparable number; extra text is ignored ("v0.2.0-beta" → 0.2.0). */
+uint64_t version_number(std::string_view v);
+
+}  // namespace op
