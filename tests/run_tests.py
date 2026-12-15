@@ -366,6 +366,75 @@ def t_menu_states(app):
         check(nonblank(app.screen), f"backdrop at t={t}")
 
 
+def t_carousel(app):
+    section("system carousel, detail panel and mouse")
+    app.screen = pygame.display.set_mode((960, 720))
+    lib = op.scan_library([str(TMP / "lib")])
+    app.library, app.query, app.tab, app.sys_filter = lib, "", "library", ""
+    views = app.views()
+    check(views[:3] == [("library", ""), ("recent", ""), ("favorites", "")], "carousel starts with all / recent / favourites")
+    systems = {g["system"] for g in lib}
+    check({v[1] for v in views[3:]} == systems, "one carousel card per system in the library")
+    for k in range(len(views)):
+        app.switch_tab(1)
+    check((app.tab, app.sys_filter) == ("library", ""), "stepping right wraps round to all games")
+    app.switch_tab(-1)
+    check(app.view_index() == len(views) - 1, "stepping left from the first card goes to the last")
+    for i, (tab, sysc) in enumerate(views):
+        app.set_view(i)
+        games = app.visible_games()
+        if sysc:
+            check(games and all(g["system"] == sysc for g in games), f"{sysc} card lists only {sysc} games")
+        try:
+            for t in (1.0, 1.1, 1.2):
+                app.draw_menu(t)
+            check(nonblank(app.screen), f"carousel card {tab}/{sysc or '-'} draws")
+        except Exception:
+            check(False, f"carousel {tab}/{sysc}:\n{traceback.format_exc()}")
+    app.set_view(0)
+    app.list_sel = 0
+    app.draw_menu(2.0)
+    rows = [r for r, (kind, _) in app.menu_hits if kind == "game"]
+    check(len(rows) >= 2, "game rows are clickable")
+    opened = []
+    real_open = app.open_file
+    app.open_file = lambda path: opened.append(path)
+    try:
+        click = lambda pos, b=1: app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONDOWN, button=b, pos=pos))
+        click(rows[1].center)
+        check(app.list_sel == 1 and not opened, "first click selects a game")
+        click(rows[1].center)
+        check(len(opened) == 1, "second click on the selected game starts it")
+        app.draw_menu(2.1)
+        play = next(r for r, (kind, _) in app.menu_hits if kind == "play")
+        click(play.center)
+        check(len(opened) == 2, "OYNA button starts the highlighted game")
+        fav = next(r for r, (kind, _) in app.menu_hits if kind == "fav")
+        before = len(app.settings["favorites"])
+        click(fav.center)
+        check(len(app.settings["favorites"]) != before, "star button toggles the favourite")
+        click(fav.center)
+        cards = [(r, v) for r, (kind, v) in app.menu_hits if kind == "view"]
+        r, v = next((r, v) for r, v in cards if v != app.view_index())
+        click(r.center)
+        check(app.view_index() == v, "clicking a carousel card switches the view")
+        click((10, 10), b=5)
+        check(True, "mouse wheel scrolls without errors")
+        app.handle_event(pygame.event.Event(pygame.JOYBUTTONDOWN, button=5, instance_id=-1))
+        check(app.view_index() == (v + 1) % len(views), "RB moves to the next system")
+    finally:
+        app.open_file = real_open
+    for size in ((640, 480), (3840, 2160)):
+        app.screen = pygame.display.set_mode(size)
+        app.draw_menu(3.0)
+        check(nonblank(app.screen), f"carousel menu at {size[0]}x{size[1]}")
+    app.set_view(0)
+    check(op.initials("Neon Runner") == "NR" and op.initials("Tetris") == "TE", "cover initials")
+    check(op.fmt_ago(0) == "—" and op.fmt_ago(time.time()) == "bugün", "last played text")
+    f = app.f_small
+    check(f.size(op.fit_text(f, "x" * 300, 120))[0] <= 120, "long titles are cut to fit")
+
+
 def t_boot(app):
     section("cores boot the NES test ROM")
     dll = op.find_core("fceumm_libretro.dll")
@@ -453,6 +522,7 @@ def main():
     app.settings["library_dirs"] = [str(TMP / "lib")]
     t_screens(app)
     t_menu_states(app)
+    t_carousel(app)
     t_boot(app)
     t_profile_app(app)
     pygame.quit()

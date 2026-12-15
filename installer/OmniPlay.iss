@@ -4,7 +4,7 @@
 ; buildbot), no BIOS files, no games, no personal data (saves, cheats, settings).
 
 #define AppName "OmniPlay"
-#define AppVersion "0.2.0"
+#define AppVersion "0.3.0"
 #define AppPublisher "tarikfnaf13"
 #define AppURL "https://github.com/tarikfnaf13"
 #define SourceDir "..\dist\OmniPlay"

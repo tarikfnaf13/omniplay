@@ -65,7 +65,7 @@ RECENT_PATH = BASE / "recent.json"
 SETTINGS_PATH = BASE / "settings.json"
 STATS_PATH = BASE / "stats.json"
 ERROR_LOG = BASE / "error.log"
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.3.0"
 UPDATE_REPO = "tarikfnaf13/omniplay"  # GitHub repo whose Releases carry OmniPlay-Setup-<version>.exe
 CORE_URL = "https://buildbot.libretro.com/nightly/windows/x86_64/latest/{name}.zip"
 PCSX2_BIOS_DIR = Path.home() / "Documents" / "PCSX2" / "bios"
@@ -95,8 +95,8 @@ W0, H0 = 960, 720
 # Colour tokens: a new brand palette only has to change these.
 THEME = {
     "sky_top": (8, 12, 48), "sky_mid": (14, 24, 96), "sky_low": (4, 6, 26),
-    "accent": (70, 110, 255), "accent2": (120, 200, 255), "sun": (90, 130, 255),
-    "text": (240, 244, 255), "muted": (160, 172, 220), "dim": (110, 120, 170),
+    "accent": (79, 116, 255), "accent2": (143, 208, 255), "sun": (90, 130, 255),
+    "text": (240, 244, 255), "muted": (169, 181, 227), "dim": (110, 120, 170),
     "panel": (8, 12, 46, 190), "panel_edge": (110, 140, 255, 110), "select": (40, 70, 200),
 }
 SYSTEM_COLORS = {
@@ -107,6 +107,14 @@ SYSTEM_COLORS = {
 ASSETS = Path(getattr(sys, "_MEIPASS", BASE)) / "assets"
 _look_cache: dict = {}
 EFFECTS = {"on": True}  # menu animation; off on weak PCs (settings: ui_effects)
+
+
+def brand_font(file: str, size: int, bold: bool = False) -> pygame.font.Font:
+    """The brand typeface from assets/fonts (Russo One / Chakra Petch, SIL OFL); a system font if it is missing."""
+    try:
+        return pygame.font.Font(str(ASSETS / "fonts" / file), size)
+    except (OSError, pygame.error):
+        return pygame.font.SysFont("segoeui,arial", size, bold=bold)
 
 
 def _vgradient(size, stops) -> pygame.Surface:
@@ -204,6 +212,78 @@ def gradient_rect(s: pygame.Surface, rect, c0, c1, radius: int = 8, alpha: int =
         g.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
         _look_cache[key] = g
     s.blit(_look_cache[key], rect.topleft)
+
+
+# Carousel/detail info per system: full name, maker · year, card colours (light, dark).
+SYSTEM_INFO = {
+    "NES": ("Nintendo (NES / Famicom)", "Nintendo · 1983", (232, 72, 79), (74, 13, 28)),
+    "SNES": ("Super Nintendo", "Nintendo · 1990", (154, 108, 240), (36, 18, 79)),
+    "GB": ("Game Boy", "Nintendo · 1989", (143, 184, 74), (29, 48, 11)),
+    "GBC": ("Game Boy Color", "Nintendo · 1998", (60, 196, 176), (12, 50, 56)),
+    "GBA": ("Game Boy Advance", "Nintendo · 2001", (106, 123, 255), (23, 21, 87)),
+    "MD": ("Sega Mega Drive / Genesis", "Sega · 1988", (106, 116, 140), (13, 16, 25)),
+    "SMS": ("Sega Master System", "Sega · 1985", (224, 80, 74), (51, 12, 14)),
+    "GG": ("Sega Game Gear", "Sega · 1990", (79, 96, 220), (16, 19, 54)),
+    "PCE": ("PC Engine / TurboGrafx-16", "NEC · 1987", (240, 154, 58), (64, 26, 5)),
+    "PS1": ("PlayStation", "Sony · 1994", (135, 148, 178), (22, 27, 41)),
+    "PS2": ("PlayStation 2", "Sony · 2000", (60, 110, 230), (10, 20, 60)),
+    "*": ("Oyunlar", "OmniPlay", (48, 70, 216), (14, 20, 80)),
+}
+SYSTEM_ORDER = list(SYSTEM_INFO)[:-1]
+
+
+def draw_star(s: pygame.Surface, center, r1: int, color=(255, 212, 90)) -> None:
+    """Five-point star (the UI fonts have no ★ glyph)."""
+    cx, cy = center
+    r2 = r1 * 0.45
+    pts = [(cx + (r1 if k % 2 == 0 else r2) * math.sin(k * math.pi / 5),
+            cy - (r1 if k % 2 == 0 else r2) * math.cos(k * math.pi / 5)) for k in range(10)]
+    pygame.draw.polygon(s, color, pts)
+
+
+def fit_text(font, text: str, width: int) -> str:
+    """Text cut with … so it fits a pixel width."""
+    if font.size(text)[0] <= width:
+        return text
+    while text and font.size(text + "…")[0] > width:
+        text = text[:-1]
+    return text + "…"
+
+
+def wrap_text(font, text: str, width: int) -> list:
+    """Word-wrapped lines for a pixel width; the last line is cut with … if a word is too long."""
+    lines, line = [], ""
+    for word in text.split():
+        trial = f"{line} {word}".strip()
+        if font.size(trial)[0] <= width or not line:
+            line = trial
+        else:
+            lines.append(line)
+            line = word
+    if line:
+        lines.append(line)
+    return [fit_text(font, ln, width) for ln in lines]
+
+
+def initials(title: str) -> str:
+    """Two letters for a generated cover: first letters of the first two words, or the first two letters."""
+    words = [w for w in title.replace("-", " ").split() if w[:1].isalnum()]
+    if len(words) >= 2:
+        return (words[0][0] + words[1][0]).upper()
+    return (words[0][:2] if words else "?").upper()
+
+
+def fmt_ago(ts: float) -> str:
+    """'bugün', 'dün', 'N gün önce' or a date for a unix time; '—' when never played."""
+    if not ts:
+        return "—"
+    import datetime as _dt
+    days = (_dt.date.today() - _dt.date.fromtimestamp(ts)).days
+    if days <= 0:
+        return "bugün"
+    if days == 1:
+        return "dün"
+    return f"{days} gün önce" if days < 30 else _dt.date.fromtimestamp(ts).strftime("%d.%m.%Y")
 
 
 def gradient_text(font, text: str, c0, c1) -> pygame.Surface:
@@ -1265,7 +1345,8 @@ class SettingsScreen:
     def draw(self, screen, fonts):
         f_big, f_mid, f_small = fonts
         sw, sh = screen.get_size()
-        shade(screen, (4, 6, 26, 245))
+        draw_backdrop(screen, time.time() % 10000)  # wallpaper, not the library, behind the list
+        shade(screen, (4, 6, 26, 215))
         screen.blit(f_big.render("AYARLAR", True, (225, 230, 245)), (40, 24))
         hint = f_small.render("↑↓ seç · ←→ değiştir · ENTER uygula · fare ile tıklanabilir · ESC kapat", True, (130, 145, 190))
         screen.blit(hint, (40, 76))
@@ -1724,7 +1805,8 @@ class CheatScreen:
     def draw(self, screen, fonts):
         f_big, f_mid, f_small = fonts
         sw, sh = screen.get_size()
-        shade(screen, (4, 6, 26, 245))
+        draw_backdrop(screen, time.time() % 10000)  # wallpaper, not the library, behind the list
+        shade(screen, (4, 6, 26, 215))
         screen.blit(f_big.render("HİLELER", True, (225, 230, 245)), (40, 22))
         src = f"  ·  kaynak: {self.app.cheat_source}" if self.app.cheat_source else ""
         hint = f"ENTER/tıkla: aç-kapat · DELETE: sil · ESC: kapat{src}"
@@ -1869,7 +1951,7 @@ class Player:
 
 # Controller buttons that also drive the menus (as hat / button events the screens already understand).
 NAV_BUTTONS = {"up": ("hat", (0, 1)), "down": ("hat", (0, -1)), "left": ("hat", (-1, 0)), "right": ("hat", (1, 0)),
-               "a": ("btn", 0), "b": ("btn", 1), "y": ("btn", 3), "start": ("btn", 7)}
+               "a": ("btn", 0), "b": ("btn", 1), "y": ("btn", 3), "start": ("btn", 7), "lb": ("btn", 4), "rb": ("btn", 5)}
 
 
 # ───────────────────────── App ─────────────────────────
@@ -1891,15 +1973,18 @@ class App:
         flags = pygame.RESIZABLE | (pygame.FULLSCREEN if self.settings["start_fullscreen"] else 0)
         self.screen = pygame.display.set_mode((0, 0) if flags & pygame.FULLSCREEN else (W0, H0), flags)
         self.clock = pygame.time.Clock()
-        names = "consolas,lucidaconsole,couriernew,segoeui"
-        self.f_big = pygame.font.SysFont(names, 40, bold=True)
-        self.f_mid = pygame.font.SysFont(names, 22, bold=True)
-        self.f_small = pygame.font.SysFont(names, 16)
+        self.f_big = brand_font("RussoOne-Regular.ttf", 38, bold=True)
+        self.f_mid = brand_font("ChakraPetch-SemiBold.ttf", 22, bold=True)
+        self.f_small = brand_font("ChakraPetch-Regular.ttf", 17)
         for d in (SYSTEM_DIR, SAVES, STATES, CHEATS):
             d.mkdir(exist_ok=True)
         self.recent = read_json(RECENT_PATH, [])
         self.stats = read_json(STATS_PATH, {})       # path -> {"secs": play time, "last": unix time}
         self.tab = "library"                           # library | recent | favorites
+        self.sys_filter = ""                           # a system code: the library narrowed to one system
+        self.carousel_pos = 0.0                        # animated carousel position (card index)
+        self.menu_hits = []                            # clickable rects of the main menu, rebuilt every frame
+        self._fonts = {}
         self.query = ""
         self.list_sel = 0
         self.list_scroll = 0
@@ -2043,6 +2128,8 @@ class App:
                      for p in self.settings["favorites"]]
         else:
             games = self.library
+        if self.sys_filter and self.tab == "library":
+            games = [g for g in games if g["system"] == self.sys_filter]
         q = self.query.lower().strip()
         if q:
             games = [g for g in games if q in g["title"].lower() or q == g["system"].lower()]
@@ -2058,10 +2145,26 @@ class App:
             self.toast("Favorilere eklendi", 1.5)
         self.save_settings()
 
-    def switch_tab(self, d):
-        tabs = ["library", "recent", "favorites"]
-        self.tab = tabs[(tabs.index(self.tab) + d) % len(tabs)]
+    def views(self) -> list:
+        """Carousel cards: all games, recent, favourites, then one card per system in the library."""
+        present = {g["system"] for g in self.library}
+        return ([("library", ""), ("recent", ""), ("favorites", "")]
+                + [("library", c) for c in SYSTEM_ORDER if c in present]
+                + [("library", c) for c in sorted(present - set(SYSTEM_ORDER))])
+
+    def view_index(self, views=None) -> int:
+        views = views or self.views()
+        cur = (self.tab, self.sys_filter if self.tab == "library" else "")
+        return views.index(cur) if cur in views else 0
+
+    def set_view(self, i: int):
+        views = self.views()
+        self.tab, self.sys_filter = views[i % len(views)]
         self.list_sel = self.list_scroll = 0
+
+    def switch_tab(self, d):
+        """Left/right (or LB/RB): the next card in the system carousel."""
+        self.set_view(self.view_index() + d)
 
     def record_play_time(self):
         if not self.rom or not self.game_started:
@@ -2688,6 +2791,10 @@ class App:
                 self.toggle_favorite(games[min(self.list_sel, len(games) - 1)]["path"])
             elif e.button == 7:
                 self.open_settings()
+            elif e.button in (4, 5):
+                self.switch_tab(-1 if e.button == 4 else 1)
+        elif e.type == pygame.MOUSEBUTTONDOWN and not self.core and not self.external:
+            self.handle_menu_click(e)
         elif e.type == pygame.JOYHATMOTION and not self.core:
             hx, hy = e.value
             if hy:
@@ -2798,115 +2905,322 @@ class App:
             s.blit(r, r.get_rect(center=(sw // 2, sh // 2 + i * 26)))
 
     def draw_menu(self, t):
-        """Main menu. Kept in one place so a new visual design only has to replace this method."""
+        """Main menu, console style (EmulationStation-like): a system carousel on top, the game list on the
+        left and a detail panel for the highlighted game on the right. The selected system tints the screen.
+        Kept in one place so a new visual design only has to replace this method."""
         s = self.screen
         sw, sh = s.get_size()
         T = THEME
+        f_big, f_mid, f_small = self.f_big, self.f_mid, self.f_small
+        self.menu_hits = []
         draw_backdrop(s, t)
+        views = self.views()
+        vi = self.view_index(views)
+        tint = SYSTEM_INFO.get(self.sys_filter, SYSTEM_INFO["*"])[2]
+        glow = _glow(int(sw * 0.45), tint)
+        s.blit(glow, glow.get_rect(center=(sw // 2, 40)))
 
-        # Header: logo (or gradient wordmark), version, hint
-        logo = load_logo(56)
+        # Header: logo, version, update badge, drop hint
+        logo = load_logo(40)
         if logo:
-            s.blit(logo, (40, 18))
-            hx = 40 + logo.get_width() + 14
+            s.blit(logo, (32, 16))
+            hx = 32 + logo.get_width() + 12
         else:
-            title = gradient_text(self.f_big, "OMNIPLAY", T["accent"], T["accent2"])
-            s.blit(title, (40, 22))
-            hx = 48 + title.get_width()
-        ver = self.f_small.render(f"v{APP_VERSION}", True, T["muted"])
-        vr = pygame.Rect(hx, 34, ver.get_width() + 16, ver.get_height() + 6)
-        panel(s, vr, radius=10)
-        s.blit(ver, (vr.x + 8, vr.y + 3))
+            title = gradient_text(f_mid, "OMNIPLAY", T["accent"], T["accent2"])
+            s.blit(title, (32, 22))
+            hx = 40 + title.get_width()
+        ver = f_small.render(f"v{APP_VERSION}", True, T["muted"])
+        s.blit(ver, (hx, 26))
         if self.update_info:
-            u = self.f_small.render(f"Yeni sürüm {self.update_info['version']} hazır — F10 ile güncelle", True, (20, 20, 30))
-            ur = pygame.Rect(sw - u.get_width() - 56, 32, u.get_width() + 20, u.get_height() + 10)
-            gradient_rect(s, ur, (120, 240, 170), T["accent2"], radius=10)
+            u = f_small.render(f"Yeni sürüm {self.update_info['version']} hazır — F10 ile güncelle", True, (20, 20, 30))
+            ur = pygame.Rect(sw - u.get_width() - 52, 18, u.get_width() + 20, u.get_height() + 10)
+            pygame.draw.rect(s, (120, 240, 170), ur, border_radius=6)
             s.blit(u, (ur.x + 10, ur.y + 5))
-        n_sys = len({v[0] for v in SYSTEMS.values()})
-        s.blit(self.f_small.render(f"{n_sys} sistem · ROM'u pencereye sürükle bırak · Ctrl+O dosya seç", True, T["muted"]), (44, 82))
+        else:
+            h = f_small.render("ROM'u pencereye sürükle bırak · Ctrl+O dosya seç", True, T["muted"])
+            s.blit(h, (sw - h.get_width() - 32, 26))
 
-        # Tabs
-        x = 40
-        counts = {"library": len(self.library), "recent": len(self.recent), "favorites": len(self.settings["favorites"])}
-        for tab, label in (("library", "KÜTÜPHANE"), ("recent", "SON OYNANANLAR"), ("favorites", "FAVORİLER")):
-            active = self.tab == tab
-            surf = self.f_mid.render(f"{label} ({counts[tab]})", True, T["text"] if active else T["muted"])
-            rect = pygame.Rect(x, 110, surf.get_width() + 28, 36)
-            if active:
-                glow = _glow(rect.w // 2 + 10, T["accent"])
-                s.blit(glow, glow.get_rect(center=rect.center))
-                gradient_rect(s, rect, T["accent"], (30, 40, 170), radius=18)
-            else:
-                panel(s, rect, radius=18)
-            s.blit(surf, surf.get_rect(center=rect.center))
-            x = rect.right + 10
+        # System carousel: the centre card slides smoothly towards the selected view.
+        target = float(vi)
+        if not EFFECTS["on"] or abs(self.carousel_pos - target) > 3:
+            self.carousel_pos = target
+        else:
+            self.carousel_pos += (target - self.carousel_pos) * 0.22
+        cw, ch, cy = min(380, int(sw * 0.34)), 132, 70
+        step = cw + 28
+        for k, (tab, sysc) in enumerate(views):
+            off = k - self.carousel_pos
+            if abs(off) > 2.6:
+                continue
+            scale = 1.0 - min(1.0, abs(off)) * 0.16
+            w, h = int(cw * scale), int(ch * scale)
+            rect = pygame.Rect(0, 0, w, h)
+            rect.center = (sw // 2 + int(off * step), cy + ch // 2)
+            self.draw_system_card(rect, tab, sysc, k == vi, abs(off))
+            self.menu_hits.append((rect, ("view", k)))
+        for d, x in ((-1, 30), (1, sw - 30)):  # arrows
+            pts = [(x - 7 * d, cy + ch // 2 - 14), (x + 7 * d, cy + ch // 2), (x - 7 * d, cy + ch // 2 + 14)]
+            pygame.draw.polygon(s, T["text"], pts)
+            self.menu_hits.append((pygame.Rect(x - 20, cy + ch // 2 - 30, 40, 60), ("step", d)))
 
-        # Search box
-        box = pygame.Rect(40, 158, sw - 80, 34)
-        panel(s, box, radius=17, edge=(*T["accent2"], 150) if self.query else None)
-        cursor = "_" if int(t * 2) % 2 else " "
-        qtext = f"Ara: {self.query}{cursor}" if self.query else "Aramak için yazmaya başla…"
-        s.blit(self.f_small.render(qtext, True, T["text"] if self.query else T["dim"]), (box.x + 18, box.y + 8))
-        if self.pending_ips:
-            m3 = self.f_small.render(f"Bekleyen yama: {self.pending_ips.name}", True, (255, 210, 120))
-            s.blit(m3, (box.right - m3.get_width() - 16, box.y + 8))
-
-        # Game list on a glass panel
+        # Game list (left) and detail (right)
         games = self.visible_games()
-        top, row_h = 214, 36
-        list_box = pygame.Rect(40, top - 10, sw - 80, sh - top - 46)
-        panel(s, list_box, radius=14)
-        visible = max(3, (list_box.h - 12) // row_h)
+        top = cy + ch + 22
+        foot_h = 40
+        detail_w = max(300, min(440, int(sw * 0.34)))
+        list_box = pygame.Rect(32, top, sw - 64 - detail_w - 16, sh - top - foot_h - 14)
+        det_box = pygame.Rect(list_box.right + 16, top, detail_w, list_box.h)
+        panel(s, list_box, radius=10, fill=(6, 9, 30, 215))
+        info = SYSTEM_INFO.get(self.sys_filter)
+        name = info[0] if info else {"library": "Tüm oyunlar", "recent": "Son oynananlar", "favorites": "Favoriler"}[self.tab]
+        hd = f_small.render(f"{name.upper()}  ·  {len(games)}", True, T["muted"])
+        s.blit(hd, (list_box.x + 18, list_box.y + 12))
+        cursor = "_" if int(t * 2) % 2 else " "
+        qtext = f"Ara: {self.query}{cursor}" if self.query else "Aramak için yaz…"
+        q = f_small.render(qtext, True, T["text"] if self.query else T["dim"])
+        qr = pygame.Rect(list_box.right - 14 - max(200, q.get_width() + 24), list_box.y + 7, max(200, q.get_width() + 24), 30)
+        panel(s, qr, radius=6, fill=(10, 15, 51, 255), edge=(*T["accent2"], 160) if self.query else None)
+        s.blit(q, (qr.x + 12, qr.y + (qr.h - q.get_height()) // 2))
+        if self.pending_ips:
+            m3 = f_small.render(f"Bekleyen yama: {self.pending_ips.name}", True, (255, 210, 120))
+            s.blit(m3, (qr.x - m3.get_width() - 14, list_box.y + 12))
+        pygame.draw.line(s, (*T["panel_edge"][:3],), (list_box.x, list_box.y + 44), (list_box.right - 1, list_box.y + 44))
+
+        row_h, rows_top = 40, list_box.y + 50
+        visible = max(3, (list_box.bottom - rows_top - 6) // row_h)
         self.list_sel = min(self.list_sel, max(0, len(games) - 1))
         if self.list_sel < self.list_scroll:
             self.list_scroll = self.list_sel
         if self.list_sel >= self.list_scroll + visible:
             self.list_scroll = self.list_sel - visible + 1
+        self.list_scroll = max(0, min(self.list_scroll, max(0, len(games) - visible)))
         favs = set(self.settings["favorites"])
         for i, g in enumerate(games[self.list_scroll:self.list_scroll + visible]):
             idx = self.list_scroll + i
-            y = top + i * row_h
-            rect = pygame.Rect(list_box.x + 8, y - 4, list_box.w - 16, row_h - 4)
+            rect = pygame.Rect(list_box.x + 1, rows_top + i * row_h, list_box.w - 2, row_h)
+            col = SYSTEM_INFO.get(g["system"], SYSTEM_INFO["*"])[2]
             if idx == self.list_sel:
-                gradient_rect(s, rect, (60, 95, 240), (20, 26, 110), radius=10, alpha=235)
-                pygame.draw.rect(s, T["accent2"], (rect.x, rect.y + 6, 4, rect.h - 12), border_radius=2)
-            badge = pygame.Rect(rect.x + 12, rect.y + 6, 56, 20)
-            pygame.draw.rect(s, SYSTEM_COLORS.get(g["system"], (90, 90, 140)), badge, border_radius=10)
-            b = self.f_small.render(g["system"], True, (255, 255, 255))
+                gradient_rect(s, rect, tuple(int(c * 0.8) for c in col), (12, 16, 48), radius=0, alpha=235)
+                pygame.draw.rect(s, (255, 255, 255), (rect.x, rect.y, 4, rect.h))
+            elif i:
+                pygame.draw.line(s, (30, 38, 80), (rect.x + 14, rect.y), (rect.right - 14, rect.y))
+            badge = pygame.Rect(rect.x + 16, rect.y + 10, 50, 20)
+            pygame.draw.rect(s, col, badge, border_radius=5)
+            b = f_small.render(g["system"], True, (255, 255, 255))
             s.blit(b, b.get_rect(center=badge.center))
             tx = rect.x + 80
-            if g["path"] in favs:  # drawn star: the UI font has no ★ glyph
-                cx, cy, r1, r2 = tx + 7, rect.y + 16, 7, 3
-                pts = [(cx + (r1 if k % 2 == 0 else r2) * math.sin(k * math.pi / 5),
-                        cy - (r1 if k % 2 == 0 else r2) * math.cos(k * math.pi / 5)) for k in range(10)]
-                pygame.draw.polygon(s, (255, 210, 90), pts)
-                tx += 20
-            title = g["title"]
-            if len(title) > 66:
-                title = title[:65] + "…"
-            s.blit(self.f_small.render(title, True, T["text"]), (tx, rect.y + 7))
+            right = rect.right - 16
+            if g["path"] in favs:
+                draw_star(s, (right - 8, rect.centery), 8)
+                right -= 26
             st = self.stats.get(g["path"], {})
             pt = fmt_playtime(st.get("secs", 0))
             if pt:
-                v = self.f_small.render(pt, True, T["muted"])
-                s.blit(v, (rect.right - v.get_width() - 12, rect.y + 7))
+                v = f_small.render(pt, True, (235, 240, 255) if idx == self.list_sel else T["muted"])
+                s.blit(v, (right - v.get_width(), rect.centery - v.get_height() // 2))
+                right -= v.get_width() + 16
+            title = fit_text(f_small, g["title"], right - tx)
+            s.blit(f_small.render(title, True, T["text"]), (tx, rect.centery - f_small.get_height() // 2))
+            self.menu_hits.append((rect, ("game", idx)))
+        if len(games) > visible:  # scroll bar
+            bar_h = max(24, int((list_box.bottom - rows_top - 8) * visible / len(games)))
+            bar_y = rows_top + int((list_box.bottom - rows_top - 8 - bar_h) * self.list_scroll / max(1, len(games) - visible))
+            pygame.draw.rect(s, (120, 140, 220), (list_box.right - 6, bar_y, 3, bar_h), border_radius=2)
         if not games:
             if self.query:
                 msg = f"'{self.query}' ile eşleşen oyun yok (ESC aramayı temizler)"
-            elif self.tab == "library" and not self.settings["library_dirs"]:
+            elif self.tab == "library" and not self.library:
                 msg = "Kütüphane boş: F3 > KÜTÜPHANE > Oyun klasörü ekle — ya da ROM'u sürükle bırak"
             elif self.tab == "favorites":
-                msg = "Favori yok: listede bir oyunda F2 (kolda Y) ile ekle"
+                msg = "Favori yok: bir oyunda F2 (kolda Y) ile ekle"
             else:
                 msg = "Burada henüz oyun yok"
-            m = self.f_small.render(msg, True, T["muted"])
-            s.blit(m, m.get_rect(center=list_box.center))
+            m = f_small.render(fit_text(f_small, msg, list_box.w - 40), True, T["muted"])
+            s.blit(m, m.get_rect(center=(list_box.centerx, (rows_top + list_box.bottom) // 2)))
 
-        foot = "↑↓ seç · ←→ sekme · ENTER/A oyna · F2/Y favori · F5 yenile · F3/Start ayarlar · F1 yardım · ESC çıkış"
-        f = self.f_small.render(foot, True, T["muted"])
-        s.blit(f, f.get_rect(center=(sw // 2, sh - 20)))
+        self.draw_detail(det_box, games[self.list_sel] if games else None)
+
+        # Controller-style hint bar
+        bar = pygame.Rect(0, sh - foot_h, sw, foot_h)
+        pygame.draw.rect(s, (3, 4, 16), bar)
+        pygame.draw.line(s, (40, 50, 100), bar.topleft, bar.topright)
+        hints = [("↑↓", "Oyun"), ("←→  LB RB", "Sistem"), ("ENTER  A", "Oyna"), ("F2  Y", "Favori"),
+                 ("F3  START", "Ayarlar"), ("F1", "Yardım"), ("ESC", "Çıkış")]
+        parts = []
+        for keys, label in hints:
+            ks = f_small.render(keys, True, (10, 18, 80))
+            ls = f_small.render(label, True, T["muted"])
+            parts.append((ks, ls))
+        total = sum(k.get_width() + 16 + 8 + l.get_width() for k, l in parts) + 22 * (len(parts) - 1)
+        x = max(12, (sw - total) // 2)
+        for ks, ls in parts:
+            pill = pygame.Rect(x, bar.centery - 11, ks.get_width() + 16, 22)
+            pygame.draw.rect(s, (255, 255, 255), pill, border_radius=11)
+            s.blit(ks, ks.get_rect(center=pill.center))
+            s.blit(ls, (pill.right + 8, bar.centery - ls.get_height() // 2))
+            x = pill.right + 8 + ls.get_width() + 22
         if self.external:
             self.overlay("PS2 OYUNU ÇALIŞIYOR", ["PCSX2 kapanınca buraya döneceksin."])
+
+    def draw_system_card(self, rect, tab, sysc, selected, dist):
+        """One carousel card: system colours, big short name, full name, maker and game count."""
+        s = self.screen
+        if sysc:
+            full, maker, c1, c2 = SYSTEM_INFO.get(sysc, SYSTEM_INFO["*"])
+            code = sysc
+            n = sum(1 for g in self.library if g["system"] == sysc)
+        else:
+            code, full = {"library": ("TÜMÜ", "Tüm oyunlar"), "recent": ("SON", "Son oynananlar"),
+                          "favorites": ("FAV", "Favoriler")}[tab]
+            c1, c2 = {"library": ((79, 116, 255), (20, 28, 110)), "recent": ((45, 143, 214), (10, 36, 80)),
+                      "favorites": ((217, 154, 34), (74, 42, 6))}[tab]
+            maker = "OmniPlay"
+            n = {"library": len(self.library), "recent": len(self.recent), "favorites": len(self.settings["favorites"])}[tab]
+        key = ("card", rect.size, code, n, selected)
+        if key not in _look_cache:
+            surf = pygame.Surface(rect.size, pygame.SRCALPHA)
+            r = surf.get_rect()
+            g = _vgradient(rect.size, [(0, c1), (1, c2)])
+            mask = pygame.Surface(rect.size, pygame.SRCALPHA)
+            pygame.draw.rect(mask, (255, 255, 255, 255), r, border_radius=10)
+            g = g.convert_alpha()
+            g.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+            surf.blit(g, (0, 0))
+            for y in range(0, r.h, 3):  # scanlines
+                pygame.draw.line(surf, (0, 0, 0, 20), (8, y), (r.w - 8, y))
+            k = r.h / 132
+            big = self.card_font(int(56 * k))
+            code_s = big.render(code, True, (255, 255, 255))
+            shadow = big.render(code, True, (0, 0, 0))
+            shadow.set_alpha(80)
+            surf.blit(shadow, (18 * k, r.h - 34 * k - code_s.get_height() + 4))
+            surf.blit(code_s, (18 * k, r.h - 34 * k - code_s.get_height()))
+            fs = self.card_font(int(15 * k), ui=True)
+            surf.blit(fs.render(fit_text(fs, full.upper(), r.w - 36 * k), True, (240, 244, 255)), (18 * k, r.h - 28 * k))
+            surf.blit(fs.render(maker, True, (230, 236, 255)), (18 * k, 12 * k))
+            cnt = fs.render(f"{n} oyun", True, (255, 255, 255))
+            cr = pygame.Rect(0, 0, cnt.get_width() + 14, cnt.get_height() + 4)
+            cr.topright = (r.w - 14 * k, 10 * k)
+            pygame.draw.rect(surf, (0, 0, 0, 90), cr, border_radius=5)
+            surf.blit(cnt, cnt.get_rect(center=cr.center))
+            if selected:
+                pygame.draw.rect(surf, (255, 255, 255), r, 3, border_radius=10)
+            _look_cache[key] = surf
+        card = _look_cache[key]
+        if selected:
+            glow = _glow(rect.w // 2 + 30, c1)
+            s.blit(glow, glow.get_rect(center=rect.center))
+        if dist > 0.05:
+            card = card.copy()
+            card.set_alpha(int(255 * max(0.35, 1 - dist * 0.5)))
+        s.blit(card, rect.topleft)
+
+    def draw_detail(self, box, g):
+        """Right-hand panel: a 'box art' made of the system colours and initials, then the game's details."""
+        s = self.screen
+        T = THEME
+        panel(s, box, radius=10, fill=(6, 9, 30, 215))
+        if not g:
+            return
+        full, _, c1, c2 = SYSTEM_INFO.get(g["system"], SYSTEM_INFO["*"])
+        pad = 18
+        cover = pygame.Rect(box.x + pad, box.y + pad, box.w - 2 * pad, int((box.w - 2 * pad) * 0.62))
+        cover.h = min(cover.h, max(90, box.h - 250))
+        key = ("cover", cover.size, g["system"], g["title"])
+        if key not in _look_cache:
+            surf = _vgradient(cover.size, [(0, c1), (1, c2)]).convert_alpha()
+            band = int(cover.h * 0.2)
+            pygame.draw.rect(surf, (0, 0, 0, 70), (0, 0, cover.w, band))
+            for y in range(0, cover.h, 3):
+                pygame.draw.line(surf, (0, 0, 0, 18), (0, y), (cover.w, y))
+            lbl = self.card_font(max(12, int(band * 0.55))).render(g["system"], True, (255, 255, 255))
+            surf.blit(lbl, lbl.get_rect(center=(cover.w // 2, band // 2)))
+            mono = self.card_font(max(24, int(cover.h * 0.42))).render(initials(g["title"]), True, (255, 255, 255))
+            sh_ = self.card_font(max(24, int(cover.h * 0.42))).render(initials(g["title"]), True, (0, 0, 0))
+            sh_.set_alpha(80)
+            c = (cover.w // 2, band + (cover.h - band) // 2)
+            surf.blit(sh_, sh_.get_rect(center=(c[0], c[1] + 4)))
+            surf.blit(mono, mono.get_rect(center=c))
+            mask = pygame.Surface(cover.size, pygame.SRCALPHA)
+            pygame.draw.rect(mask, (255, 255, 255, 255), mask.get_rect(), border_radius=8)
+            surf.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+            pygame.draw.rect(surf, (255, 255, 255, 60), surf.get_rect(), 1, border_radius=8)
+            _look_cache[key] = surf
+        s.blit(_look_cache[key], cover.topleft)
+
+        y = cover.bottom + 14
+        last = max(self.stats.items(), key=lambda kv: kv[1].get("last", 0), default=(None, {}))[0]
+        kicker = "KALDIĞIN YERDEN DEVAM ET" if g["path"] == last else full.upper()
+        s.blit(self.f_small.render(fit_text(self.f_small, kicker, box.w - 2 * pad), True, T["accent2"]), (box.x + pad, y))
+        y += 24
+        tf = self.card_font(26)
+        for line in wrap_text(tf, g["title"], box.w - 2 * pad)[:2]:
+            s.blit(tf.render(line, True, T["text"]), (box.x + pad, y))
+            y += tf.get_height() + 2
+        y += 6
+        st = self.stats.get(g["path"], {})
+        try:
+            size = Path(g["path"]).stat().st_size
+            size_t = f"{size / 1024:.0f} KB" if size < 1048576 else f"{size / 1048576:.1f} MB"
+        except OSError:
+            size_t = "—"
+        for label, value in (("Oynama", fmt_playtime(st.get("secs", 0)) or "hiç oynanmadı"),
+                             ("Son", fmt_ago(st.get("last", 0))), ("Boyut", size_t)):
+            if y + 26 > box.bottom - 60:
+                break
+            ls = self.f_small.render(label, True, T["muted"])
+            vs = self.f_small.render(value, True, T["text"])
+            s.blit(ls, (box.x + pad, y))
+            s.blit(vs, (box.right - pad - vs.get_width(), y))
+            y += 26
+            pygame.draw.line(s, (30, 38, 80), (box.x + pad, y - 3), (box.right - pad, y - 3))
+        btn = pygame.Rect(box.x + pad, box.bottom - pad - 44, box.w - 2 * pad - 56, 44)
+        pygame.draw.rect(s, (255, 255, 255), btn, border_radius=6)
+        pf = self.card_font(20)
+        label = pf.render("OYNA", True, (10, 18, 80))
+        tri_w = 14
+        lx = btn.centerx - (label.get_width() + tri_w + 10) // 2
+        pygame.draw.polygon(s, (10, 18, 80), [(lx, btn.centery - 9), (lx + tri_w, btn.centery), (lx, btn.centery + 9)])
+        s.blit(label, (lx + tri_w + 10, btn.centery - label.get_height() // 2))
+        self.menu_hits.append((btn, ("play", None)))
+        fav = pygame.Rect(btn.right + 12, btn.y, 44, 44)
+        is_fav = g["path"] in self.settings["favorites"]
+        pygame.draw.rect(s, (255, 212, 90) if is_fav else (90, 110, 190), fav, 2, border_radius=6)
+        draw_star(s, fav.center, 11, (255, 212, 90) if is_fav else (140, 155, 210))
+        self.menu_hits.append((fav, ("fav", None)))
+
+    def card_font(self, size: int, ui: bool = False) -> pygame.font.Font:
+        """Cached brand font at any size (Russo One for display text, Chakra Petch SemiBold for labels)."""
+        key = ("font", size, ui)
+        if key not in self._fonts:
+            self._fonts[key] = brand_font("ChakraPetch-SemiBold.ttf" if ui else "RussoOne-Regular.ttf", size)
+        return self._fonts[key]
+
+    def handle_menu_click(self, e) -> None:
+        """Mouse on the main menu: cards pick a system, a click selects a game and a second click starts it."""
+        if e.button in (4, 5):
+            self.move_list(-3 if e.button == 4 else 3)
+            return
+        if e.button != 1:
+            return
+        games = self.visible_games()
+        for rect, (kind, val) in reversed(self.menu_hits):
+            if not rect.collidepoint(e.pos):
+                continue
+            if kind == "view":
+                self.set_view(val)
+            elif kind == "step":
+                self.switch_tab(val)
+            elif kind == "game":
+                if val == self.list_sel and games:
+                    self.open_file(Path(games[val]["path"]))
+                else:
+                    self.list_sel = val
+            elif kind == "play" and games:
+                self.open_file(Path(games[min(self.list_sel, len(games) - 1)]["path"]))
+            elif kind == "fav" and games:
+                self.toggle_favorite(games[min(self.list_sel, len(games) - 1)]["path"])
+            return
 
     def draw_toasts(self):
         now = time.time()

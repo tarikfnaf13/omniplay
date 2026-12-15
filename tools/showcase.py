@@ -49,6 +49,12 @@ def save(name, t=3.0):
     pygame.image.save(app.screen, str(OUT / name))
 
 
+def settle(t):
+    """Let the carousel finish sliding before the screenshot."""
+    for k in range(40):
+        app.draw_menu(t + k / 60)
+
+
 app.list_sel = 2
 app.draw_menu(3.0)
 save("1-kutuphane.png")
@@ -58,9 +64,13 @@ save("2-arama.png")
 app.query = ""
 app.tab = "favorites"
 app.list_sel = 0
-app.draw_menu(4.0)
+settle(4.0)
 save("3-favoriler.png")
-app.tab = "library"
+app.tab, app.sys_filter, app.list_sel = "library", "SNES", 0
+settle(4.0)
+save("3b-snes.png")
+app.tab, app.sys_filter = "library", ""
+settle(4.0)
 app.open_settings()
 app.draw_menu(4.0)
 app.settings_screen.draw(app.screen, fonts)
@@ -70,8 +80,26 @@ app.open_controller()
 app.controller_screen.draw(app.screen, fonts)
 save("5-kol.png")
 app.controller_screen = None
-for i in range(48):  # backdrop loop for the video intro
-    op.draw_backdrop(app.screen, i / 24)
-    save(f"bg-{i:02d}.png")
+app.open_cores()
+app.draw_menu(5.0)
+app.cores_screen.draw(app.screen, fonts)
+save("6-cekirdekler.png")
+app.cores_screen = None
+app.open_settings()
+ss = app.settings_screen
+ss.sel = [r[1] for r in ss.rows].index("Cihaz profili")
+ss.scroll = max(0, ss.sel - 8)
+app.draw_menu(5.0)
+ss.draw(app.screen, fonts)
+save("7-performans.png")
+app.settings_screen = None
+app.draw_menu(5.0)
+app.draw_help()
+save("8-yardim.png")
+app.draw_menu(5.0)
+app.overlay("OMNIPLAY'E HOŞ GELDİN", ["Bir oyun dosyasını pencereye sürükle bırak, oyun açılır.",
+                                     "Kütüphane için: F3 > KÜTÜPHANE > Oyun klasörü ekle",
+                                     "Bir sistemi ilk açtığında gereken çekirdek internetten otomatik iner."])
+save("9-hosgeldin.png")
 pygame.quit()
 print("showcase saved to", OUT.resolve())
