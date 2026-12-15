@@ -54,8 +54,8 @@ set(OMNIPLAY_APP_SOURCES
 if(ANDROID)
   # Android: SDLActivity (Java) + MainActivity (Kotlin) load libomniplay.so and call its SDL_main.
   add_library(omniplay SHARED ${OMNIPLAY_APP_SOURCES})
-  target_link_libraries(omniplay PRIVATE omniplay_core imgui stb GLESv3 EGL log android)
-  target_compile_definitions(imgui PUBLIC IMGUI_IMPL_OPENGL_ES3)
+  target_link_libraries(omniplay PRIVATE omniplay_core imgui stb GLESv2 EGL log android)
+  target_compile_definitions(imgui PUBLIC IMGUI_IMPL_OPENGL_ES2)  # ES 2.0 runs everywhere, also on Mali-450 TV sticks
 else()
   add_executable(OmniPlayNative WIN32 ${OMNIPLAY_APP_SOURCES} src/omniplay.rc)
   find_package(OpenGL REQUIRED)
