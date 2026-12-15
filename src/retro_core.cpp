@@ -324,7 +324,14 @@ bool RetroCore::load_state(const fs::path& p) {
 
 void RetroCore::video(const void* data, unsigned w, unsigned h, size_t pitch) {
   if (!data || data == RETRO_HW_FRAME_BUFFER_VALID) return;  // duplicate frame: keep the last picture
-  to_rgba(data, w, h, pitch, fmt_, frame_);
+  frame_565_ = keep_565_ && fmt_ == PixelFormat::RGB565;
+  if (frame_565_) {
+    frame_.resize(static_cast<size_t>(w) * h * 2);
+    for (unsigned y = 0; y < h; ++y)
+      std::memcpy(frame_.data() + static_cast<size_t>(y) * w * 2, static_cast<const uint8_t*>(data) + y * pitch, w * 2);
+  } else {
+    to_rgba(data, w, h, pitch, fmt_, frame_);
+  }
   width_ = w;
   height_ = h;
   ++serial_;

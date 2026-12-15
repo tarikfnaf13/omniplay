@@ -52,8 +52,12 @@ class RetroCore {
 
   bool loaded() const { return game_loaded_; }
 
-  // Picture of the last frame as RGBA8 (width*height*4); `frame_serial` grows with every new picture.
+  // Picture of the last frame as RGBA8 (width*height*4), or tightly packed RGB565 (width*height*2) when
+  // `frame_is_565`; `frame_serial` grows with every new picture.
   const std::vector<uint8_t>& frame() const { return frame_; }
+  bool frame_is_565() const { return frame_565_; }
+  /** Keep RGB565 pictures as they are (no RGBA conversion): weak GPUs upload half the bytes. */
+  void set_keep_565(bool keep) { keep_565_ = keep; }
   unsigned width() const { return width_; }
   unsigned height() const { return height_; }
   uint64_t frame_serial() const { return serial_; }
@@ -99,7 +103,7 @@ class RetroCore {
   std::vector<int16_t> audio_;
   std::vector<std::string> messages_;
   std::map<std::string, std::string> vars_, overrides_;
-  bool keep_loaded_ = false;
+  bool keep_loaded_ = false, keep_565_ = false, frame_565_ = false;
   std::filesystem::path lib_path_;
   std::array<std::array<uint16_t, 2>, 2> rumble_{};
   bool vars_dirty_ = false;

@@ -37,11 +37,12 @@ class Shader {
   bool nearest_ = false;
 };
 
-/** The game picture: an RGBA8 texture that is resized only when the core changes resolution. */
+/** The game picture: an RGBA8 (or RGB565) texture that is recreated only when the size or format changes. */
 class GameTexture {
  public:
   ~GameTexture();
-  void upload(const std::vector<uint8_t>& rgba, int w, int h);
+  /** `rgb565`: the pixels are tightly packed RGB565 instead of RGBA8. */
+  void upload(const std::vector<uint8_t>& px, int w, int h, bool rgb565 = false);
   /** Draws the picture into the window rect (x, y from the bottom-left, GL convention) with a shader. */
   void draw(const Shader& sh, int x, int y, int w, int h, float time) const;
   int width() const { return w_; }
@@ -50,6 +51,7 @@ class GameTexture {
  private:
   unsigned tex_ = 0, vao_ = 0, vbo_ = 0;
   int w_ = 0, h_ = 0;
+  bool rgb565_ = false;
 };
 
 /** Reads the current back buffer (bottom-up) as top-down RGBA8. */

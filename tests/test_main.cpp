@@ -214,6 +214,22 @@ static void t_core(const fs::path& tmp) {
   }
   fs::path rom = tmp / "Test Oyunu.nes";
   write(rom, test_rom());
+  {  // Phones and TV sticks keep RGB565 pictures as they are (rows packed, padding dropped).
+    RetroCore px;
+    unsigned f565 = 2;  // RETRO_PIXEL_FORMAT_RGB565
+    px.env(10, &f565);  // RETRO_ENVIRONMENT_SET_PIXEL_FORMAT
+    const uint16_t img[6] = {0xF800, 0x001F, 0xDEAD, 0x07E0, 0xFFFF, 0xBEEF};  // 2x2 picture, pitch 3 pixels
+    px.set_keep_565(true);
+    px.video(img, 2, 2, 6);
+    const auto& k = px.frame();
+    check(px.frame_is_565() && k.size() == 8 && (k[0] | k[1] << 8) == 0xF800 && (k[2] | k[3] << 8) == 0x001F &&
+              (k[4] | k[5] << 8) == 0x07E0 && (k[6] | k[7] << 8) == 0xFFFF,
+          "RGB565 picture kept unconverted, row padding dropped");
+    px.set_keep_565(false);
+    px.video(img, 2, 2, 6);
+    check(!px.frame_is_565() && px.frame().size() == 16 && px.frame()[0] == 255 && px.frame()[2] == 0 && px.frame()[3] == 255,
+          "without it the picture becomes RGBA8");
+  }
   RetroCore rc;
   rc.set_dirs(tmp / "system", tmp / "saves");
   std::string err;
@@ -229,6 +245,11 @@ static void t_core(const fs::path& tmp) {
   bool blue = f.size() > mid + 3 && f[mid + 2] > 150 && f[mid] < 120;
   check(blue, "test picture is blue (" + std::to_string(f.size() > mid ? f[mid] : 0) + "," +
                   std::to_string(f.size() > mid ? f[mid + 1] : 0) + "," + std::to_string(f.size() > mid ? f[mid + 2] : 0) + ")");
+  // Keeping RGB565 changes nothing for a core that sends 32-bit pictures.
+  rc.set_keep_565(true);
+  rc.run();
+  check(rc.frame_is_565() == (rc.frame().size() == static_cast<size_t>(rc.width()) * rc.height() * 2), "picture size matches its format");
+  rc.set_keep_565(false);
   check(rc.audio().size() > 1000 && rc.audio().size() % 2 == 0, "stereo audio produced");
   rc.audio().clear();
   rc.set_buttons(0, 1u << 3);
