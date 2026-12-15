@@ -13,3 +13,4 @@ android/local.properties
 android/keystore.properties
 android/*.apk
 android/app/.cxx/
+dist/

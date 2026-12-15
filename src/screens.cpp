@@ -173,7 +173,7 @@ void App::draw_cheats() {
     if (!core_.apply_cheats(cheats_)) toast("Bu çekirdek hile desteklemiyor", 3);
   }
   ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyle().Colors[ImGuiCol_TextDisabled]);
-  ImGui::TextWrapped("RetroArch .cht dosyalarını %s klasörüne koyabilirsin.", path_to_utf8(data_dir_ / "cheats").c_str());
+  ImGui::TextWrapped("RetroArch .cht dosyalarını OmniPlay'in cheats klasörüne koyabilirsin (oyunla aynı adla başlasın).");
   ImGui::PopStyleColor();
   if (ImGui::Button("Kapat")) cheats_open_ = false;
   ImGui::End();

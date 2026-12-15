@@ -38,7 +38,15 @@ FetchContent_Declare(miniz
   GIT_TAG 3.1.2
   GIT_SHALLOW TRUE)
 
-FetchContent_MakeAvailable(SDL3 json imgui stb miniz)
+# QR Code generator (Nayuki): the "send games from your phone" screen shows its address as a QR code.
+FetchContent_Declare(qrcodegen
+  GIT_REPOSITORY https://github.com/nayuki/QR-Code-generator.git
+  GIT_TAG v1.8.0
+  GIT_SHALLOW TRUE)
+
+FetchContent_MakeAvailable(SDL3 json imgui stb miniz qrcodegen)  # stb, imgui, qrcodegen: sources only
+add_library(qrcodegen STATIC ${qrcodegen_SOURCE_DIR}/cpp/qrcodegen.cpp)
+target_include_directories(qrcodegen PUBLIC ${qrcodegen_SOURCE_DIR}/cpp)
 
 add_library(imgui STATIC
   ${imgui_SOURCE_DIR}/imgui.cpp

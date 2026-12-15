@@ -18,4 +18,7 @@ void pick_games();
 /** Number of games imported by the picker since the last call (Android); 0 elsewhere. */
 int take_imported();
 
+/** True once after the picker turned out to be missing (many Android TVs): the app offers "send from phone". */
+bool take_picker_missing();
+
 }  // namespace op::platform

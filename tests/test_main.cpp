@@ -23,6 +23,18 @@
 #include "store.hpp"
 #include "systems.hpp"
 #include "touch_pad.hpp"
+#include "send_server.hpp"
+
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
 #include "utf8.hpp"
 
 namespace fs = std::filesystem;
@@ -195,11 +207,7 @@ static fs::path find_core(const char* file) {
 
 static void t_core(const fs::path& tmp) {
   section("libretro host boots FCEUmm with the test ROM");
-#if defined(_WIN32)
-  fs::path core = find_core("fceumm_libretro.dll");
-#else
-  fs::path core;
-#endif
+  fs::path core = find_core(core_file_name(*system_by_code("NES")).c_str());
   if (core.empty()) {
     std::printf("  (skipped: fceumm core not found; set OMNIPLAY_CORES)\n");
     return;
@@ -473,6 +481,66 @@ static void t_touch() {
   }
 }
 
+// Minimal HTTP client for the send-server test (same sockets as the server).
+static std::string http(int port, const std::string& request) {
+#if defined(_WIN32)
+  WSADATA wsa;
+  WSAStartup(MAKEWORD(2, 2), &wsa);
+#endif
+  auto s = socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in a{};
+  a.sin_family = AF_INET;
+  a.sin_port = htons(static_cast<uint16_t>(port));
+  inet_pton(AF_INET, "127.0.0.1", &a.sin_addr);
+  std::string out;
+  if (connect(s, reinterpret_cast<sockaddr*>(&a), sizeof a) == 0) {
+    send(s, request.data(), static_cast<int>(request.size()), 0);
+    char buf[4096];
+    for (int n; (n = recv(s, buf, sizeof buf, 0)) > 0;) out.append(buf, static_cast<size_t>(n));
+  }
+#if defined(_WIN32)
+  closesocket(s);
+#else
+  close(s);
+#endif
+  return out;
+}
+
+static void t_send(const fs::path& tmp) {
+  section("send games from a phone (home network)");
+  check(SendServer::safe_game_name("Neon Runner.nes") == "Neon Runner.nes", "plain game name kept");
+  check(SendServer::safe_game_name("C:\\x\\..\\Ejderha Adası.SFC") == "Ejderha Adası.SFC", "folders stripped, UTF-8 kept");
+  check(SendServer::safe_game_name("../../etc/passwd") == "", "not a game file refused");
+  check(SendServer::safe_game_name("track 1.bin") == "track 1.bin" && SendServer::safe_game_name("yama.ips") == "yama.ips", "PS1 tracks and patches allowed");
+  check(SendServer::safe_game_name("evil?.nes") == "evil_.nes", "reserved characters replaced");
+  check(SendServer::safe_game_name("...nes") == "" && SendServer::safe_game_name("") == "", "empty / dot names refused");
+  check(SendServer::url_decode("Ejderha%20Adas%C4%B1.sfc") == "Ejderha Adası.sfc", "URL decoding (UTF-8)");
+  check(SendServer::random_code().size() == 6 && SendServer::random_code() != SendServer::random_code(), "random 6-letter code");
+  check(!SendServer::local_ip().empty(), "local address found (" + SendServer::local_ip() + ")");
+
+  SendServer srv;
+  fs::path dir = tmp / "sent";
+  check(srv.start(dir, 18080) && srv.running(), "server starts");
+  std::string url = srv.url();
+  std::string code = url.substr(url.rfind('/', url.size() - 2) + 1);
+  code.pop_back();
+  check(url.starts_with("http://") && code.size() == 6, "address " + url);
+  std::string page = http(srv.port(), "GET /" + code + "/ HTTP/1.1\r\nHost: x\r\n\r\n");
+  check(page.starts_with("HTTP/1.1 200") && page.find("OmniPlay'e oyun gönder") != std::string::npos, "upload page served");
+  check(http(srv.port(), "GET /wrong1/ HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 404"), "wrong code gets 404");
+  std::string rom(5000, 'x');
+  std::string put = "PUT /" + code + "/upload?name=Test%20Oyunu.nes HTTP/1.1\r\nHost: x\r\nContent-Length: " +
+                    std::to_string(rom.size()) + "\r\n\r\n" + rom;
+  check(http(srv.port(), put).starts_with("HTTP/1.1 200"), "upload accepted");
+  check(fs::file_size(dir / "Test Oyunu.nes") == rom.size() && !fs::exists(dir / "Test Oyunu.nes.part"), "file saved whole");
+  check(srv.received().size() == 1 && srv.received()[0] == "Test Oyunu.nes" && srv.take_new() == 1 && srv.take_new() == 0, "received list and new-file count");
+  check(http(srv.port(), "PUT /" + code + "/upload?name=virus.exe HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc").starts_with("HTTP/1.1 415"), "non-game file refused");
+  check(!fs::exists(dir / "virus.exe"), "refused file not written");
+  check(http(srv.port(), "PUT /" + code + "/upload?name=a.nes HTTP/1.1\r\n\r\n").starts_with("HTTP/1.1 411"), "upload without size refused");
+  srv.stop();
+  check(!srv.running() && http(srv.port(), "GET /" + code + "/ HTTP/1.1\r\n\r\n").empty(), "server stops listening");
+}
+
 int main(int, char**) {
   SDL_SetLogPriorities(SDL_LOG_PRIORITY_ERROR);
   fs::path tmp = fs::temp_directory_path() / ("omniplay-native-test-" + std::to_string(std::time(nullptr)));
@@ -487,6 +555,7 @@ int main(int, char**) {
   t_input();
   t_store_input(tmp);
   t_touch();
+  t_send(tmp);
   t_core(tmp);
   std::error_code ec;
   fs::remove_all(tmp, ec);

@@ -17,6 +17,7 @@
 #include "library.hpp"
 #include "menu_model.hpp"
 #include "retro_core.hpp"
+#include "send_server.hpp"
 #include "store.hpp"
 
 struct ImFont;
@@ -36,6 +37,7 @@ struct Options {
   bool fullscreen = false;
   std::string shader;                // overrides the saved picture filter for this run
   bool touch = false;                // show the on-screen pad on a desktop (testing the phone layout)
+  std::string query;                 // search text, for screenshots of the search
 };
 
 Options parse_options(int argc, char** argv);
@@ -95,6 +97,8 @@ class App {
   void apply_rumble();
   uint16_t touch_buttons();
   void draw_touch();
+  void open_send();
+  void draw_send();
   int prepare_ps2_bios();
   bool start_ps2_external(const std::string& path);
   void toast(std::string text, double secs = 2.5);
@@ -194,6 +198,11 @@ class App {
   double tap_until_ = 0;
   bool text_input_ = false;          // phones: soft keyboard open for the search box
   std::vector<std::vector<uint8_t>> font_data_;  // TTF bytes the ImGui atlas points at
+
+  // "Telefondan oyun gönder" (home-network upload page) and TV mode
+  SendServer send_;
+  bool send_open_ = false;
+  bool tv_ = false;                  // Android TV: remote control, bigger text, no touch pad
 };
 
 }  // namespace op

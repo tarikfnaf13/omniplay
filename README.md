@@ -66,7 +66,7 @@ kütüphane taraması, ayar dosyaları (bozuk dosyalar dahil), ana ekran modeli 
 kendi yaptığımız NES test ROM'u ile ekransız açılması (görüntü, ses, kol, kayıt/yükleme).
 
 Ekran görüntüsü modu (görerek doğrulama):
-`OmniPlay.exe --data <klasör> --shot out.png --frames 60 [--view SNES] [--open oyun.nes] [--screen settings|pause] [--shader crt]`
+`OmniPlay.exe --data <klasör> --shot out.png --frames 60 [--view SNES] [--open oyun.nes] [--screen settings|pause|controller|cheats|welcome] [--shader crt] [--query ej] [--touch]`
 
 ## Özellikler
 Python 0.3'ün bütün özellikleri burada: ana ekran, kütüphane, arama, favoriler, son oynananlar, oynama süresi,
@@ -83,6 +83,20 @@ oynama süreleri, kayıtlar, hileler, BIOS ve indirilmiş çekirdekler aynen kal
 | | |
 |---|---|
 | ![Kontroller](docs/7-kontroller.png) | ![Hileler](docs/8-hileler.png) |
+
+## Linux, macOS, Android TV
+- **Linux (x86_64):** `OmniPlay-<sürüm>-linux-x86_64.tar.gz` → aç, `./omniplay`. Çekirdekler ilk açılışta iner; dağıtımın
+  `libretro-*` paketleri ya da RetroArch'ın çekirdekleri de bulunur. Derleme: `bash tools/linux-build.sh package`.
+- **macOS (Apple Silicon / Intel):** `OmniPlay-<sürüm>-macos-<mimari>.zip` → `OmniPlay.app`. Apple imzası yok: ilk açılışta
+  sağ tık → Aç. GitHub Actions'ta derlenip test edilir (`.github/workflows/build.yml`, `tools/macos-package.sh`).
+- **Android TV:** aynı APK; TV başlatıcısında görünür, kumandayla gezilir (← → sistem, ↑ ↓ oyun, OK oyna, GERİ menü).
+- **Telefondan oyun gönder:** Ayarlar'da (TV'de GERİ). Ekranda bir QR kod ve ev ağı adresi çıkar; telefonda ya da bilgisayarda
+  açıp oyunları seçince doğrudan OmniPlay'in kütüphanesine gelir. Yalnızca bu pencere açıkken ve yalnızca ev ağında çalışır;
+  adresteki rastgele kod tahmin edilemez.
+
+| | |
+|---|---|
+| ![Telefondan gönder](docs/11-gonder.png) | ![Linux](docs/linux-2-oyun.png) |
 
 ## Android
 Aynı C++ kodu Android'de de çalışır: SDL3 + **OpenGL ES 3.0** (shader'lar açılışta GLSL ES'e çevrilir),

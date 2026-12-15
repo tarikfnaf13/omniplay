@@ -1,7 +1,7 @@
 # OmniPlay Native — C++20 front end for libretro cores (SDL3 + OpenGL 3.3 / OpenGL ES 3.0 + Dear ImGui).
 # Windows: build.cmd (cmake --preset windows-release).  Android: android/ (Gradle builds this file with the NDK).
 cmake_minimum_required(VERSION 3.24)
-project(OmniPlayNative VERSION 1.0.0 LANGUAGES C CXX)
+project(OmniPlayNative VERSION 1.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -25,9 +25,13 @@ add_library(omniplay_core STATIC
   src/input_map.cpp
   src/zip.cpp
   src/touch_pad.cpp
+  src/send_server.cpp
 )
 target_include_directories(omniplay_core PUBLIC src third_party/libretro)
-target_link_libraries(omniplay_core PUBLIC SDL3::SDL3 nlohmann_json::nlohmann_json PRIVATE miniz)
+target_link_libraries(omniplay_core PUBLIC SDL3::SDL3 nlohmann_json::nlohmann_json qrcodegen PRIVATE miniz)
+if(WIN32)
+  target_link_libraries(omniplay_core PUBLIC ws2_32 iphlpapi)
+endif()
 target_compile_definitions(omniplay_core PUBLIC OMNIPLAY_VERSION="${PROJECT_VERSION}")
 if(MSVC)
   target_compile_options(omniplay_core PUBLIC /W4 /utf-8 /permissive- /wd4100)
@@ -58,11 +62,32 @@ else()
   target_link_libraries(OmniPlayNative PRIVATE omniplay_core imgui stb OpenGL::GL)
   if(WIN32)
     target_link_libraries(OmniPlayNative PRIVATE winhttp)
+  else()
+    find_package(CURL REQUIRED)  # core downloads on Linux and macOS
+    target_link_libraries(OmniPlayNative PRIVATE CURL::libcurl)
   endif()
-  # Assets (fonts, wallpaper, logo, GLSL shaders) are copied next to the executable.
-  add_custom_command(TARGET OmniPlayNative POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:OmniPlayNative>/assets
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:SDL3::SDL3> $<TARGET_FILE_DIR:OmniPlayNative>)
+  if(APPLE)
+    # OmniPlay.app: assets in Contents/Resources (SDL_GetBasePath points there), SDL3 next to the binary.
+    set_target_properties(OmniPlayNative PROPERTIES MACOSX_BUNDLE TRUE OUTPUT_NAME OmniPlay
+      MACOSX_BUNDLE_BUNDLE_NAME OmniPlay MACOSX_BUNDLE_GUI_IDENTIFIER com.tarikfnaf13.omniplay
+      MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION} MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+      MACOSX_BUNDLE_ICON_FILE omniplay.icns INSTALL_RPATH "@executable_path/../Frameworks"
+      BUILD_WITH_INSTALL_RPATH TRUE)
+  elseif(UNIX)
+    set_target_properties(OmniPlayNative PROPERTIES INSTALL_RPATH "$ORIGIN" BUILD_WITH_INSTALL_RPATH TRUE)
+  endif()
+  # Assets (fonts, wallpaper, logo, GLSL shaders) are copied next to the executable (into Resources on macOS).
+  if(APPLE)
+    add_custom_command(TARGET OmniPlayNative POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_BUNDLE_CONTENT_DIR:OmniPlayNative>/Resources/assets
+      COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_BUNDLE_CONTENT_DIR:OmniPlayNative>/Frameworks
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_SONAME_FILE:SDL3::SDL3> $<TARGET_BUNDLE_CONTENT_DIR:OmniPlayNative>/Frameworks)
+  else()
+    # Windows: SDL3.dll; Linux: libSDL3.so.0 (the name the program asks for, found through $ORIGIN).
+    add_custom_command(TARGET OmniPlayNative POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:OmniPlayNative>/assets
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different $<IF:$<BOOL:${WIN32}>,$<TARGET_FILE:SDL3::SDL3>,$<TARGET_SONAME_FILE:SDL3::SDL3>> $<TARGET_FILE_DIR:OmniPlayNative>)
+  endif()
 
   enable_testing()
   add_executable(omniplay_tests tests/test_main.cpp)

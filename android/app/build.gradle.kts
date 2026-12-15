@@ -24,8 +24,8 @@ android {
         applicationId = "com.tarikfnaf13.omniplay"  // same as OmniPlay Mobil 0.x: installs as its update
         minSdk = 24
         targetSdk = 34
-        versionCode = 6  // OmniPlay Mobil 0.3.0 was 5
-        versionName = "1.0.0"
+        versionCode = 7  // 1.0.0 was 6
+        versionName = "1.1.0"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release") }

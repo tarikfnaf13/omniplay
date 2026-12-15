@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=OmniPlay
+Comment=Retro oyun oynatıcısı / Retro game player
+Exec=sh -c 'cd "$(dirname "%k")" && ./omniplay %f'
+Icon=assets/icon.png
+Categories=Game;Emulator;
+Terminal=false
