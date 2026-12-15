@@ -11,6 +11,8 @@ libretro emulator cores directly inside its own window.
 
 ![OmniPlay](docs/menu.png)
 
+![Sistem seçimi](docs/menu-snes.png)
+
 ## Desteklenen sistemler · Supported systems
 | Sistem | Dosya türleri | Çekirdek (otomatik indirilir) |
 |---|---|---|
@@ -28,7 +30,8 @@ OmniPlay BIOS dosyası içermez ve sağlamaz.
 
 ## Özellikler · Features
 - **Sürükle bırak:** oyun dosyasını pencereye ya da `.exe`'nin üstüne bırak.
-- **Kütüphane:** oyun klasörlerini seç, oyunlar otomatik listelensin; arama, favoriler, son oynananlar, oynama süresi.
+- **Konsol tarzı kütüphane:** üstte sistem kartları şeridi (Tümü, Son oynananlar, Favoriler, her sistem), solda oyun listesi,
+  sağda kapak ve detaylar. Klavye, kol (LB/RB sistem, A oyna, Y favori) ve fareyle gezilir; oyun klasörlerini seç, oyunlar otomatik listelensin.
 - **Çekirdek indirici:** bir sistemi ilk kez açtığında gereken çekirdek libretro'nun resmi sunucusundan iner.
 - **Kontrolcü:** Xbox, PlayStation ve Switch kolları tanınır; Mesen tarzı tuş atama ekranı, 2 oyuncu, titreşim.
 - **Türkçe yama desteği:** ROM'un yanındaki aynı isimli `.ips` yaması, dosyaya dokunmadan açılışta uygulanır.
@@ -77,6 +80,14 @@ their own licenses. OmniPlay is not affiliated with Nintendo, Sony, Sega, NEC or
 [GPLv3](LICENSE) · © 2026 tarikfnaf13
 
 ## Sürüm notları · Changelog
+**0.3.0**
+- EmulationStation tarzı yeni ana ekran: kayan sistem kartları, oyun listesi + kapaklı detay paneli, büyük OYNA düğmesi.
+- Ekran seçili sistemin rengine bürünür; altta kumanda tuşu ipuçları.
+- Sistemler arası geçiş: ←→, kolda LB/RB; fareyle tıklama (bir tık seçer, ikincisi açar), tekerlekle kaydırma.
+- Ayarlar ve hileler ekranının arkasında artık duvar kâğıdı var (yazılar daha okunaklı).
+- Yeni yazı tipleri: Russo One ve Chakra Petch (SIL OFL, `assets/fonts/`).
+- 607 kontrollük test paketi.
+
 **0.2.0**
 - Yeni logo ve tasarım: lacivert dalgalı arka plan, cam paneller, sistem renkleriyle rozetler.
 - Düzeltme: NES (FCEUmm) ve 32 bit görüntü veren diğer çekirdeklerde oyun ekranının siyah kalabilmesi giderildi.
