@@ -8,7 +8,7 @@ import zipfile
 from pathlib import Path
 
 CORES = ["fceumm", "snes9x", "gambatte", "mgba", "genesis_plus_gx", "mednafen_pce_fast", "pcsx_rearmed"]
-ABIS = ["arm64-v8a", "x86_64"]
+ABIS = ["arm64-v8a", "armeabi-v7a", "x86_64"]
 URL = "https://buildbot.libretro.com/nightly/android/latest/{abi}/{core}_libretro_android.so.zip"
 OUT = Path(__file__).resolve().parent / "app" / "cores"
 

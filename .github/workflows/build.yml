@@ -22,12 +22,13 @@ jobs:
           cmake --preset windows-release
           cmake --build --preset windows-release
       - name: Test
-        shell: bash
+        shell: pwsh
         run: |
-          mkdir -p cores
-          curl -sSL -o fceumm.zip https://buildbot.libretro.com/nightly/windows/x86_64/latest/fceumm_libretro.dll.zip
-          unzip -o -q fceumm.zip -d cores
-          OMNIPLAY_CORES="$PWD/cores" ./build/release/bin/omniplay_tests.exe
+          Invoke-WebRequest https://buildbot.libretro.com/nightly/windows/x86_64/latest/fceumm_libretro.dll.zip -OutFile fceumm.zip
+          Expand-Archive fceumm.zip -DestinationPath cores -Force
+          $env:OMNIPLAY_CORES = "$PWD\cores"
+          ./build/release/bin/omniplay_tests.exe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
           name: OmniPlay-windows

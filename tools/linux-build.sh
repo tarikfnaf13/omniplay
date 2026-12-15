@@ -34,5 +34,7 @@ if [ "${1:-}" = package ]; then
   cp tools/omniplay.desktop "$OUT/"
   (cd "$WORK/dist" && tar czf "OmniPlay-$VER-linux-x86_64.tar.gz" OmniPlay)
   ls -la "$WORK/dist"
-  [ "$WORK" != "$SRC" ] && mkdir -p "$SRC/dist" && cp "$WORK/dist/"*.tar.gz "$SRC/dist/"
+  if [ "$WORK" != "$SRC" ]; then
+    mkdir -p "$SRC/dist" && cp "$WORK/dist/"*.tar.gz "$SRC/dist/"
+  fi
 fi

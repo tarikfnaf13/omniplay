@@ -26,7 +26,7 @@ android {
         targetSdk = 34
         versionCode = 7  // 1.0.0 was 6
         versionName = "1.1.0"
-        ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }  // armeabi-v7a: 32-bit TV sticks (Mi TV Stick)
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release") }
         }
