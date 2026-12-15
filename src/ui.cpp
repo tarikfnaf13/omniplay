@@ -164,7 +164,7 @@ void App::draw_menu(double t) {
   view_ = views[vi];
   CardLook look = look_of(view_);
 
-  // Backdrop: the wavy brand wallpaper (cover-fit), darkened, tinted by the selected card's colour.
+  // Backdrop: the multicart-label wallpaper (cover-fit), darkened, tinted by the selected card's colour.
   if (wallpaper_) {
     float k = std::max(W / wall_w_, H / wall_h_);
     float uw = W / (wall_w_ * k), uh = H / (wall_h_ * k);
@@ -202,7 +202,7 @@ void App::draw_menu(double t) {
     ImVec2 ua{W - 32 * S - uw, ly + (lh - fu) / 2 - 5 * S}, ub{W - 32 * S, ly + (lh + fu) / 2 + 5 * S};
     dl->AddRectFilled(ua, ub, rgba(120, 240, 170), 6 * S);
     text(dl, f_ui_, fu, {ua.x + 12 * S, ly + (lh - fu) / 2}, rgba(10, 30, 20), update);
-  } else if (!platform::kMobile && !touch_) {
+  } else if (!platform::kMobile && !touch_ && !tv_) {
     std::string hint = "ROM'u ya da klasörü pencereye sürükle bırak";
     text(dl, f_ui_, fu, {W - 32 * S - text_w(f_ui_, fu, hint), ly + (lh - fu) / 2}, rgba(169, 181, 227), hint);
   }
@@ -218,7 +218,7 @@ void App::draw_menu(double t) {
     return ImGui::InvisibleButton(id, {std::max(1.f, b.x - a.x), std::max(1.f, b.y - a.y)});
   };
 
-  if (platform::kMobile || touch_) {  // phones: no drag and drop, so a button opens the system file picker
+  if (platform::kMobile || touch_ || tv_) {  // phones and TVs: no drag and drop, so a button opens the system file picker
     const char* label = "+  Oyun ekle";
     float bw = text_w(f_ui_, fu, label) + 36 * S;
     ImVec2 ba{W - 32 * S - bw, ly + 2 * S}, bb{W - 32 * S, ly + lh - 2 * S};
