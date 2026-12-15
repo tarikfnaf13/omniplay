@@ -1,0 +1,78 @@
+# Builds and tests OmniPlay on Windows, Linux and macOS on every push; the packages are kept as artifacts
+# (Actions → the run → Artifacts) so releases can attach them. The real-core test boots FCEUmm from the
+# libretro buildbot on each platform.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - uses: lukka/get-cmake@v3.31.6
+      - name: Build
+        run: |
+          cmake --preset windows-release
+          cmake --build --preset windows-release
+      - name: Test
+        shell: bash
+        run: |
+          mkdir -p cores
+          curl -sSL -o fceumm.zip https://buildbot.libretro.com/nightly/windows/x86_64/latest/fceumm_libretro.dll.zip
+          unzip -o -q fceumm.zip -d cores
+          OMNIPLAY_CORES="$PWD/cores" ./build/release/bin/omniplay_tests.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OmniPlay-windows
+          path: |
+            build/release/bin/OmniPlayNative.exe
+            build/release/bin/SDL3.dll
+            build/release/bin/assets
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, test and package
+        run: sudo bash tools/linux-build.sh package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OmniPlay-linux-x86_64
+          path: dist/*.tar.gz
+
+  macos:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15        # Apple Silicon
+            arch: arm64
+          - runner: macos-15-intel  # Intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: brew install ninja
+      - name: Build
+        run: |
+          cmake --preset unix-release
+          cmake --build --preset unix-release
+      - name: Test
+        run: |
+          mkdir -p cores
+          curl -sSL -o fceumm.zip https://buildbot.libretro.com/nightly/apple/osx/${{ matrix.arch }}/latest/fceumm_libretro.dylib.zip
+          unzip -o -q fceumm.zip -d cores
+          OMNIPLAY_CORES="$PWD/cores" ./build/unix/bin/omniplay_tests
+      - name: Package OmniPlay.app
+        run: bash tools/macos-package.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OmniPlay-macos-${{ matrix.arch }}
+          path: dist/*.zip

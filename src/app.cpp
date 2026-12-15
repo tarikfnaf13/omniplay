@@ -38,6 +38,7 @@ Options parse_options(int argc, char** argv) {
     else if (a == "--fullscreen") o.fullscreen = true;
     else if (a == "--shader") o.shader = next();
     else if (a == "--touch") o.touch = true;
+    else if (a == "--query") o.query = next();
     else if (a == "--size") {
       std::string s = next();
       if (auto x = s.find('x'); x != std::string::npos) {
@@ -130,6 +131,9 @@ bool App::init() {
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, platform::kMobile ? 0 : 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, platform::kMobile ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+#if defined(__APPLE__)
+  SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);  // macOS gives 3.3+ core only this way
+#endif
   SDL_WindowFlags flags = SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE;
   if (store_.settings.fullscreen || opt_.fullscreen || platform::kMobile) flags |= SDL_WINDOW_FULLSCREEN;
   if (!opt_.shot.empty()) flags |= SDL_WINDOW_HIDDEN;
@@ -201,7 +205,8 @@ bool App::init() {
     auto& dirs = store_.settings.library_dirs;
     if (std::ranges::find(dirs, games) == dirs.end()) dirs.insert(dirs.begin(), games);
   }
-  touch_ = platform::kMobile || opt_.touch;
+  tv_ = SDL_IsTV() || opt_.screen == "tv";
+  touch_ = (platform::kMobile && !tv_) || opt_.touch;
   rescan();
   welcome_ = !store_.settings.welcome_seen && opt_.shot.empty();
   if (!opt_.view.empty()) {
@@ -213,9 +218,18 @@ bool App::init() {
       if (hit) set_view(i), carousel_pos_ = static_cast<float>(i);
     }
   }
+  // Start on the last played game, so OYNA continues where the player left off.
+  if (!store_.settings.recent.empty()) {
+    auto list = games();
+    auto it = std::ranges::find(list, store_.settings.recent.front(), &Game::path);
+    if (it != list.end()) sel_ = static_cast<int>(it - list.begin());
+  }
   if (opt_.select >= 0) sel_ = opt_.select;
   if (opt_.screen == "settings") settings_open_ = true;
   if (opt_.screen == "controller") controller_open_ = true;
+  if (opt_.screen == "welcome") welcome_ = true;
+  if (opt_.screen == "send") open_send();
+  query_ = opt_.query;
   if (!opt_.open.empty()) start_game(opt_.open);
   if (store_.settings.check_updates && opt_.shot.empty()) check_updates_async();
   return true;
@@ -312,6 +326,12 @@ fs::path App::find_core(const std::string& file) const {
   if (const char* local = SDL_getenv("LOCALAPPDATA"))  // OmniPlay (Python) installs its downloaded cores here
     dirs.push_back(path_from_utf8(local) / "Programs" / "OmniPlay" / "cores");
   dirs.push_back(base_dir_ / ".." / ".." / ".." / ".." / "OmniPlay" / "cores");  // development checkout
+#if defined(__linux__) && !defined(__ANDROID__)
+  // Cores installed by the distribution (Debian/Ubuntu libretro-* packages) or by RetroArch.
+  dirs.emplace_back("/usr/lib/x86_64-linux-gnu/libretro");
+  dirs.emplace_back("/usr/lib/libretro");
+  if (const char* home = SDL_getenv("HOME")) dirs.push_back(path_from_utf8(home) / ".config" / "retroarch" / "cores");
+#endif
   for (const auto& d : dirs) {
     std::error_code ec;
     if (fs::exists(d / file, ec)) return d / file;
@@ -548,8 +568,13 @@ void App::handle_menu_key(SDL_Keycode key) {
     case SDLK_RIGHT:
     case SDLK_TAB: step_view(1); break;
     case SDLK_RETURN:
-    case SDLK_KP_ENTER: {
+    case SDLK_KP_ENTER:
+    case SDLK_SELECT: {  // TV remote OK
       auto list = games();
+      if (list.empty() && tv_) {
+        open_send();
+        break;
+      }
       if (!list.empty()) start_game(list[std::clamp(sel_, 0, static_cast<int>(list.size()) - 1)].path);
       break;
     }
@@ -649,11 +674,32 @@ void App::handle_event(const SDL_Event& e) {
   bool key = e.type == SDL_EVENT_KEY_DOWN;
   bool pad = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
   if (pad) pad_active_ = true;  // a real controller is in use: hide the on-screen pad
+  if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) {
+    bool down = e.type == SDL_EVENT_KEY_DOWN;
+    if (e.key.key == SDLK_SELECT) ImGui::GetIO().AddKeyEvent(ImGuiKey_Space, down);  // TV remote OK presses the focused button
+  }
+  if (welcome_) {  // any key, button or touch closes the welcome card (and does nothing else)
+    if (key || pad || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
+      welcome_ = false;
+      store_.settings.welcome_seen = true;
+      store_.save();
+    }
+    return;
+  }
+  if (key && e.key.key == SDLK_MENU && !in_game_) {
+    settings_open_ = !settings_open_;
+    return;
+  }
+  if (key && e.key.key == SDLK_AC_BACK && tv_ && !in_game_ && !settings_open_ && !controller_open_ && !cheats_open_ &&
+      !send_open_ && query_.empty()) {
+    settings_open_ = true;  // TV: back on the home screen opens the menu (it has "Çık")
+    return;
+  }
   if (key && e.key.key == SDLK_AC_BACK) {  // Android back: close the top window, pause the game, clear the search
     SDL_Event esc = e;
     esc.key.key = SDLK_ESCAPE;
     esc.key.scancode = SDL_SCANCODE_ESCAPE;
-    if (!in_game_ && !settings_open_ && !controller_open_ && !cheats_open_ && query_.empty()) return;  // stay in the menu
+    if (!in_game_ && !settings_open_ && !controller_open_ && !cheats_open_ && !send_open_ && query_.empty()) return;  // stay in the menu
     handle_event(esc);
     return;
   }
@@ -662,17 +708,10 @@ void App::handle_event(const SDL_Event& e) {
     SDL_SetWindowFullscreen(window_, !fs_on);
     return;
   }
-  if (welcome_) {
-    if (key || pad || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-      welcome_ = false;
-      store_.settings.welcome_seen = true;
-      store_.save();
-    }
-    return;
-  }
-  if (settings_open_ || controller_open_ || cheats_open_) {
+  if (settings_open_ || controller_open_ || cheats_open_ || send_open_) {
     if ((key && e.key.key == SDLK_ESCAPE) || (pad && e.gbutton.button == SDL_GAMEPAD_BUTTON_EAST)) {
-      if (controller_open_) controller_open_ = false;  // topmost window first
+      if (send_open_) send_open_ = false, send_.stop();
+      else if (controller_open_) controller_open_ = false;  // topmost window first
       else if (cheats_open_) cheats_open_ = false;
       else settings_open_ = false;
     }
@@ -730,12 +769,17 @@ int App::run() {
 
     // ImGui navigation only while a settings or pause window is open; the menu has its own controls.
     ImGuiIO& io = ImGui::GetIO();
-    bool overlay = settings_open_ || controller_open_ || cheats_open_ || (in_game_ && paused_);
+    bool overlay = settings_open_ || controller_open_ || cheats_open_ || send_open_ || (in_game_ && paused_);
     io.ConfigFlags = overlay ? (ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad) : 0;
     poll_download();
     if (int n = platform::take_imported()) {
       rescan();
       toast(std::to_string(n) + " oyun eklendi", 2.5);
+    }
+    if (platform::take_picker_missing()) open_send();  // no document picker on this TV: send from a phone instead
+    if (int n = send_.take_new()) {
+      rescan();
+      toast(std::to_string(n) + " oyun geldi", 2.5);
     }
     if (external_) {  // PCSX2 closed: back to the menu
       int code = 0;
@@ -758,6 +802,7 @@ int App::run() {
     SDL_GetWindowSize(window_, &w, &h);
     SDL_GetWindowSizeInPixels(window_, &pw, &ph);
     float scale = std::clamp(std::min(h / 720.0f, w / 1280.0f), 0.62f, 3.0f) * (static_cast<float>(pw) / std::max(1, w));
+    if (tv_) scale *= 1.12f;  // read from the sofa
     ui_scale_ = scale / (static_cast<float>(pw) / std::max(1, w));
     if (std::abs(scale - fonts_scale_) > 0.06f) build_fonts(scale);
     io.FontGlobalScale = 1.0f / (static_cast<float>(pw) / std::max(1, w));

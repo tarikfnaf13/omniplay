@@ -11,6 +11,8 @@
 #include "input_map.hpp"
 #include "platform.hpp"
 #include "touch_pad.hpp"
+
+#include <qrcodegen.hpp>
 #include "systems.hpp"
 #include "utf8.hpp"
 
@@ -113,7 +115,8 @@ void App::draw_frame(double t) {
     draw_menu(t);
     if (welcome_) draw_welcome();
   }
-  if (settings_open_ && !controller_open_) draw_settings();
+  if (settings_open_ && !controller_open_ && !send_open_) draw_settings();
+  if (send_open_) draw_send();
   if (controller_open_) draw_controller();
   if (cheats_open_) draw_cheats();
   draw_download();
@@ -229,7 +232,7 @@ void App::draw_menu(double t) {
       float yy = (sa.y + sb.y) / 2 + i * 7 * S;
       dl->AddLine({sa.x + 10 * S, yy}, {sb.x - 10 * S, yy}, rgba(240, 244, 255), 2.5f * S);
     }
-    if (hit("addgames", ba, bb)) platform::pick_games();
+    if (hit("addgames", ba, bb)) tv_ ? open_send() : platform::pick_games();
     if (hit("settings", sa, sb)) settings_open_ = true;
   }
 
@@ -337,7 +340,7 @@ void App::draw_menu(double t) {
   if (!n) {
     std::string msg = !query_.empty() ? "'" + query_ + "' ile eşleşen oyun yok (ESC aramayı temizler)"
                       : library_.empty() && view_.tab == Tab::All
-                          ? (platform::kMobile ? "Kütüphane boş: sağ üstteki + Oyun ekle ile oyun dosyalarını seç"
+                          ? (touch_ ? "Kütüphane boş: sağ üstteki + Oyun ekle ile oyun dosyalarını seç"
                                                : "Kütüphane boş: oyun klasörünü pencereye sürükle ya da F3 > Klasör ekle")
                       : view_.tab == Tab::Favorites ? "Favori yok: bir oyunda F2 (kolda Y) ile ekle"
                                                     : "Burada henüz oyun yok";
@@ -436,9 +439,11 @@ void App::draw_hints(float y, float h, bool in_game) {
       {"F3  START", "Ayarlar"}, {"F11", "Tam ekran"}, {"ESC", "Çıkış"}};
   static const std::pair<const char*, const char*> phone[] = {
       {"1×", "Seç"}, {"2×", "Oyna"}, {"< >", "Sistem"}, {"+", "Oyun ekle"}, {"GERİ", "Duraklat"}};
+  static const std::pair<const char*, const char*> remote[] = {
+      {"↑ ↓", "Oyun"}, {"← →", "Sistem"}, {"OK", "Oyna"}, {"GERİ", "Menü"}};
   bool small = (platform::kMobile || touch_) && !pad_active_;
-  std::span<const std::pair<const char*, const char*>> menu = small ? std::span<const std::pair<const char*, const char*>>(phone)
-                                                                      : std::span<const std::pair<const char*, const char*>>(desktop);
+  using Hints = std::span<const std::pair<const char*, const char*>>;
+  Hints menu = tv_ && !pad_active_ ? Hints(remote) : small ? Hints(phone) : Hints(desktop);
   float total = 0;
   for (auto& [k, l] : menu) total += text_w(f_small_, fsm, k) + 16 * S + 8 * S + text_w(f_ui_, fu, l) + 22 * S;
   float x = std::max(12 * S, (W - total) / 2), mid = y + h / 2;
@@ -490,6 +495,80 @@ void App::draw_touch() {
   }
 }
 
+void App::open_send() {
+  std::string games = path_to_utf8(data_dir_ / "games");
+  auto& dirs = store_.settings.library_dirs;
+  if (std::ranges::find(dirs, games) == dirs.end()) {
+    dirs.push_back(games);
+    store_.save();
+  }
+  if (send_.running() || send_.start(data_dir_ / "games")) {
+    send_open_ = true;
+    settings_open_ = false;
+  } else {
+    toast("Ağ bağlantısı açılamadı", 4);
+  }
+}
+
+void App::draw_send() {
+  ImGuiIO& io = ImGui::GetIO();
+  const float S = ui_scale_;
+  ImGui::SetNextWindowPos({io.DisplaySize.x / 2, io.DisplaySize.y / 2}, ImGuiCond_Always, {0.5f, 0.5f});
+  ImGui::SetNextWindowSize({std::min(860 * S, io.DisplaySize.x - 40), std::min(470 * S, io.DisplaySize.y - 40)});
+  ImGui::PushFont(f_ui_);
+  bool open = true;
+  ImGui::Begin("Telefondan oyun gönder", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+  std::string url = send_.url();
+  // QR code of the address: dark modules on white with a quiet zone, readable from across the room.
+  qrcodegen::QrCode qr = qrcodegen::QrCode::encodeText(url.c_str(), qrcodegen::QrCode::Ecc::MEDIUM);
+  const int n = qr.getSize(), quiet = 2;
+  const float side = std::min(330 * S, ImGui::GetContentRegionAvail().y - 4 * S), cell = side / static_cast<float>(n + 2 * quiet);
+  ImVec2 at = ImGui::GetCursorScreenPos();
+  ImDrawList* dl = ImGui::GetWindowDrawList();
+  dl->AddRectFilled(at, {at.x + side, at.y + side}, IM_COL32_WHITE, 8 * S);
+  for (int y = 0; y < n; ++y)
+    for (int x = 0; x < n; ++x)
+      if (qr.getModule(x, y)) {
+        ImVec2 a{at.x + (x + quiet) * cell, at.y + (y + quiet) * cell};
+        dl->AddRectFilled(a, {a.x + cell + 0.5f, a.y + cell + 0.5f}, IM_COL32(5, 8, 36, 255));
+      }
+  ImGui::Dummy({side, side});
+  ImGui::SameLine(0, 28 * S);
+  ImGui::BeginGroup();
+  ImGui::PushFont(f_title_);
+  ImGui::TextUnformatted("Telefonunla QR kodu okut");
+  ImGui::PopFont();
+  ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x);
+  ImGui::TextUnformatted("Ya da aynı Wi-Fi'deki bir telefonda veya bilgisayarda tarayıcıya şunu yaz:");
+  ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.56f, 0.82f, 1.f, 1.f));
+  ImGui::TextUnformatted(url.c_str());
+  ImGui::PopStyleColor();
+  ImGui::TextUnformatted("Açılan sayfada oyun dosyalarını seç: buraya gelir ve kütüphanede görünür. "
+                         "Bu pencere kapanınca gönderme de kapanır.");
+  ImGui::PopTextWrapPos();
+  ImGui::Spacing();
+  std::string cur = send_.current();
+  if (!cur.empty()) {
+    ImGui::Text("Geliyor: %s", cur.c_str());
+    ImGui::ProgressBar(send_.current_progress(), {-1, 0});
+  }
+  auto got = send_.received();
+  if (!got.empty()) {
+    ImGui::Text("Gelen oyunlar (%zu):", got.size());
+    for (auto it = got.rbegin(); it != got.rend() && it - got.rbegin() < 5; ++it) ImGui::BulletText("%s", it->c_str());
+  }
+  ImGui::Spacing();
+  if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+  if (ImGui::Button("Bitti", {160 * S, 0})) open = false;
+  ImGui::EndGroup();
+  ImGui::End();
+  ImGui::PopFont();
+  if (!open) {
+    send_open_ = false;
+    send_.stop();
+  }
+}
+
 void App::pick_folder() {
   SDL_ShowOpenFolderDialog(
       [](void* self, const char* const* files, int) {
@@ -514,6 +593,9 @@ void App::draw_settings() {
   }
   bool changed = false;
   ImGui::SeparatorText("KÜTÜPHANE");
+  if (ImGui::Button("Telefondan oyun gönder…")) open_send();
+  ImGui::SameLine();
+  ImGui::TextDisabled("aynı Wi-Fi'deki telefondan ya da bilgisayardan");
   auto& dirs = store_.settings.library_dirs;
   if (dirs.empty()) ImGui::TextDisabled("Henüz oyun klasörü yok.");
   for (size_t i = 0; i < dirs.size(); ++i) {
@@ -653,7 +735,7 @@ void App::draw_settings() {
   } else {
     ImGui::SetNextItemWidth(200 * S);
     changed |= ImGui::SliderInt("Çizim iş parçacığı", &store_.settings.ps2_threads, 1, 8);
-    ImGui::TextDisabled("PS2 BIOS: kendi BIOS dosyan system\pcsx2\bios içinde (Belgeler\PCSX2\bios'tan kopyalanır).");
+    ImGui::TextDisabled("PS2 BIOS: kendi BIOS dosyan system/pcsx2/bios içinde (Belgeler/PCSX2/bios'tan kopyalanır).");
   }
 
   ImGui::SeparatorText("GÜNCELLEME");
@@ -674,6 +756,10 @@ void App::draw_settings() {
                      "yalnızca sahip olduğun oyunların yedeklerini kullan.", OMNIPLAY_VERSION);
   ImGui::Spacing();
   if (ImGui::Button("Kapat")) settings_open_ = false;
+  if (platform::kMobile || tv_) {
+    ImGui::SameLine();
+    if (ImGui::Button("OmniPlay'den çık")) quit_ = true;
+  }
   if (changed) store_.save();
   ImGui::End();
   ImGui::PopFont();
@@ -686,13 +772,14 @@ void App::draw_pause() {
   ImGui::SetNextWindowPos({io.DisplaySize.x / 2, io.DisplaySize.y / 2}, ImGuiCond_Always, {0.5f, 0.5f});
   ImGui::SetNextWindowSize({380 * S, 0});
   ImGui::PushFont(f_ui_);
+  const bool phone = touch_;
   ImGui::Begin("Duraklatıldı", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
   ImVec2 full{-1, 40 * S};
   if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
   if (ImGui::Button("Devam et", full)) paused_ = false;
-  if (ImGui::Button(platform::kMobile ? "Hızlı kaydet" : "Hızlı kaydet (F2)", full))
+  if (ImGui::Button(phone ? "Hızlı kaydet" : "Hızlı kaydet (F2)", full))
     toast(core_.save_state(state_path()) ? "Kaydedildi" : "Kaydedilemedi", 1.5), paused_ = false;
-  if (ImGui::Button(platform::kMobile ? "Hızlı yükle" : "Hızlı yükle (F4)", full))
+  if (ImGui::Button(phone ? "Hızlı yükle" : "Hızlı yükle (F4)", full))
     toast(core_.load_state(state_path()) ? "Kayıt yüklendi" : "Kayıt yok", 1.5), paused_ = false;
   static const char* ids[] = {"sharp", "smooth", "crt"};
   static const char* names[] = {"Keskin piksel", "Yumuşak", "CRT tüplü TV"};
@@ -703,12 +790,12 @@ void App::draw_pause() {
     load_shader();
     store_.save();
   }
-  if (ImGui::Button(platform::kMobile ? "Hileler" : "Hileler (F6)", full)) cheats_open_ = true;
+  if (ImGui::Button(phone ? "Hileler" : "Hileler (F6)", full)) cheats_open_ = true;
   if (ImGui::Button("Kontroller", full)) controller_open_ = true;
   if (ImGui::Button("Ayarlar", full)) settings_open_ = true;
   if (ImGui::Button("Oyunu sıfırla", full)) core_.reset(), paused_ = false;
   if (ImGui::Button("Menüye dön", full)) stop_game();
-  ImGui::TextDisabled(platform::kMobile ? "GERİ tuşu: devam" : "ESC / kolda HOME: devam   ·   TAB basılı: hızlı ileri");
+  ImGui::TextDisabled(phone ? "GERİ tuşu: devam" : "ESC / kolda HOME: devam   ·   TAB basılı: hızlı ileri");
   ImGui::End();
   ImGui::PopFont();
 }
@@ -745,7 +832,11 @@ void App::draw_welcome() {
                                 "Kartlara dokunarak sistem değiştir; bir oyuna iki kez dokununca açılır.",
                                 "Çekirdekler uygulamanın içinde: internet gerekmez. Bluetooth kol da olur.",
                                 "Devam etmek için dokun."};
-  const char* const* lines = platform::kMobile ? phone : desktop;
+  static const char* tv[] = {"Oyunları telefonundan gönder: GERİ > Telefondan oyun gönder.",
+                             "Kumandada ← → sistem, ↑ ↓ oyun, OK oyna. Bluetooth kol da bağlanır.",
+                             "Çekirdekler uygulamanın içinde: internet gerekmez.",
+                             "Devam etmek için bir tuşa bas."};
+  const char* const* lines = tv_ ? tv : touch_ ? phone : desktop;
   std::string title = "OMNIPLAY'E HOŞ GELDİN";
   text(dl, f_title_, ft, {(a.x + b.x - text_w(f_title_, ft, title)) / 2, a.y + 22 * S}, rgba(143, 208, 255), title);
   float y = a.y + 22 * S + ft + 16 * S;

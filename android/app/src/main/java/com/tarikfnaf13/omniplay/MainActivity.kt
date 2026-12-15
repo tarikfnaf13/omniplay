@@ -1,6 +1,7 @@
 package com.tarikfnaf13.omniplay
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -33,8 +34,12 @@ class MainActivity : SDLActivity() {
                 type = "*/*"  // ROM extensions have no MIME types; the app filters by extension
                 putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
             }
-            @Suppress("DEPRECATION")
-            startActivityForResult(intent, REQUEST_GAMES)
+            try {
+                @Suppress("DEPRECATION")
+                startActivityForResult(intent, REQUEST_GAMES)
+            } catch (e: ActivityNotFoundException) {
+                nativePickerMissing()  // many Android TVs ship without a document picker: offer "send from phone"
+            }
         }
     }
 
@@ -81,5 +86,8 @@ class MainActivity : SDLActivity() {
 
         @JvmStatic
         external fun nativeGamesImported(count: Int)
+
+        @JvmStatic
+        external fun nativePickerMissing()
     }
 }

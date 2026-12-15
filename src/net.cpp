@@ -75,13 +75,62 @@ bool http_get(const std::string& url, std::vector<uint8_t>& out, std::string& er
 
 }  // namespace op
 
-#else
+#elif defined(__ANDROID__)
 
 namespace op {
 bool http_get(const std::string&, std::vector<uint8_t>& out, std::string& error, std::atomic<float>*) {
   out.clear();
-  error = "Bu platformda indirme yok";
+  error = "Bu platformda indirme yok";  // the Android app carries its cores
   return false;
+}
+}  // namespace op
+
+#else  // Linux, macOS: libcurl
+
+#include <curl/curl.h>
+
+namespace op {
+namespace {
+size_t on_data(char* p, size_t size, size_t n, void* user) {
+  auto* out = static_cast<std::vector<uint8_t>*>(user);
+  out->insert(out->end(), p, p + size * n);
+  return size * n;
+}
+int on_progress(void* user, curl_off_t total, curl_off_t now, curl_off_t, curl_off_t) {
+  if (user && total > 0) static_cast<std::atomic<float>*>(user)->store(static_cast<float>(now) / static_cast<float>(total));
+  return 0;
+}
+}  // namespace
+
+bool http_get(const std::string& url, std::vector<uint8_t>& out, std::string& error, std::atomic<float>* progress) {
+  out.clear();
+  CURL* c = curl_easy_init();
+  if (!c) {
+    error = "İnternete bağlanılamadı";
+    return false;
+  }
+  curl_easy_setopt(c, CURLOPT_URL, url.c_str());
+  curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L);
+  curl_easy_setopt(c, CURLOPT_USERAGENT, "OmniPlay-Native");
+  curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 10L);
+  curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, on_data);
+  curl_easy_setopt(c, CURLOPT_WRITEDATA, &out);
+  curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L);
+  curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, on_progress);
+  curl_easy_setopt(c, CURLOPT_XFERINFODATA, progress);
+  CURLcode rc = curl_easy_perform(c);
+  long status = 0;
+  curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+  curl_easy_cleanup(c);
+  if (rc != CURLE_OK) {
+    error = std::string("İnternete bağlanılamadı (") + curl_easy_strerror(rc) + ")";
+    return false;
+  }
+  if (status != 200) {
+    error = "Sunucu yanıtı: " + std::to_string(status);
+    return false;
+  }
+  return true;
 }
 }  // namespace op
 
@@ -89,12 +138,24 @@ bool http_get(const std::string&, std::vector<uint8_t>& out, std::string& error,
 
 namespace op {
 
+std::string buildbot_url(const std::string& core_file) {
+  const std::string base = "https://buildbot.libretro.com/nightly/";
+#if defined(_WIN32)
+  return base + "windows/x86_64/latest/" + core_file + ".zip";
+#elif defined(__APPLE__) && defined(__aarch64__)
+  return base + "apple/osx/arm64/latest/" + core_file + ".zip";
+#elif defined(__APPLE__)
+  return base + "apple/osx/x86_64/latest/" + core_file + ".zip";
+#else
+  return base + "linux/x86_64/latest/" + core_file + ".zip";
+#endif
+}
+
 bool download_core(const std::string& core_file, const std::filesystem::path& dir, std::string& error,
                    std::atomic<float>* progress) {
   namespace fs = std::filesystem;
   std::vector<uint8_t> zip, lib;
-  if (!http_get("https://buildbot.libretro.com/nightly/windows/x86_64/latest/" + core_file + ".zip", zip, error, progress))
-    return false;
+  if (!http_get(buildbot_url(core_file), zip, error, progress)) return false;
   if (!unzip_file(zip, core_file, lib)) {
     error = "İndirilen dosya bozuk";
     return false;

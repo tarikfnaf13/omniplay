@@ -9,6 +9,11 @@
 
 namespace {
 std::atomic<int> g_imported{0};
+std::atomic<bool> g_picker_missing{false};
+}
+
+extern "C" JNIEXPORT void JNICALL Java_com_tarikfnaf13_omniplay_MainActivity_nativePickerMissing(JNIEnv*, jclass) {
+  g_picker_missing = true;
 }
 
 extern "C" JNIEXPORT void JNICALL Java_com_tarikfnaf13_omniplay_MainActivity_nativeGamesImported(JNIEnv*, jclass, jint count) {
@@ -30,6 +35,7 @@ void pick_games() {
 }
 
 int take_imported() { return g_imported.exchange(0); }
+bool take_picker_missing() { return g_picker_missing.exchange(false); }
 
 }  // namespace op::platform
 
@@ -38,6 +44,7 @@ int take_imported() { return g_imported.exchange(0); }
 namespace op::platform {
 void pick_games() {}
 int take_imported() { return 0; }
+bool take_picker_missing() { return false; }
 }  // namespace op::platform
 
 #endif
