@@ -62,8 +62,10 @@ void Store::load() {
   get(s, "audio_device", settings.audio_device);
   get(s, "ps2_mode", settings.ps2_mode);
   get(s, "pcsx2_path", settings.pcsx2_path);
+  get(s, "rpcs3_path", settings.rpcs3_path);
   get(s, "ps2_threads", settings.ps2_threads);
   get(s, "auto_download", settings.auto_download);
+  get(s, "auto_perf", settings.auto_perf);
   get(s, "check_updates", settings.check_updates);
   if (auto in = s.find("input"); in != s.end() && in->is_object()) {
     InputConfig& c = settings.input;
@@ -106,8 +108,9 @@ void Store::save() const {
             {"shader", settings.shader}, {"cores_dir", settings.cores_dir}, {"volume", settings.volume},
             {"fullscreen", settings.fullscreen}, {"vsync", settings.vsync}, {"welcome_seen", settings.welcome_seen},
             {"aspect", settings.aspect}, {"audio_device", settings.audio_device}, {"ps2_mode", settings.ps2_mode},
-            {"pcsx2_path", settings.pcsx2_path}, {"ps2_threads", settings.ps2_threads},
-            {"auto_download", settings.auto_download}, {"check_updates", settings.check_updates}};
+            {"pcsx2_path", settings.pcsx2_path}, {"rpcs3_path", settings.rpcs3_path}, {"ps2_threads", settings.ps2_threads},
+            {"auto_download", settings.auto_download}, {"auto_perf", settings.auto_perf},
+            {"check_updates", settings.check_updates}};
   json players = json::array();
   for (const auto& p : settings.input.players) {
     json key = json::array(), pad = json::array();

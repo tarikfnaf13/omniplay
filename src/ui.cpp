@@ -716,7 +716,7 @@ void App::draw_settings() {
 
   if (!platform::kMobile) {  // PS2 and updates: desktop only
   ImGui::SeparatorText("PS2");
-  if (ImGui::RadioButton("OmniPlay içinde (yazılım çizimi)", store_.settings.ps2_mode == "icinde")) {
+  if (ImGui::RadioButton("OmniPlay içinde", store_.settings.ps2_mode == "icinde")) {
     store_.settings.ps2_mode = "icinde";
     changed = true;
   }
@@ -734,10 +734,24 @@ void App::draw_settings() {
       changed = true;
     }
   } else {
+    changed |= ImGui::Checkbox("Otomatik performans", &store_.settings.auto_perf);
+    ImGui::SameLine();
+    ImGui::TextDisabled("ekran kartında çizer; oyun yavaşlarsa ayarları kendisi hafifletir");
     ImGui::SetNextItemWidth(200 * S);
     changed |= ImGui::SliderInt("Çizim iş parçacığı", &store_.settings.ps2_threads, 1, 8);
     ImGui::TextDisabled("PS2 BIOS: kendi BIOS dosyan system/pcsx2/bios içinde (Belgeler/PCSX2/bios'tan kopyalanır).");
   }
+
+  ImGui::SeparatorText("PS3");
+  if (!rpcs3_buf_[0] && !store_.settings.rpcs3_path.empty())
+    SDL_strlcpy(rpcs3_buf_, store_.settings.rpcs3_path.c_str(), sizeof rpcs3_buf_);
+  ImGui::SetNextItemWidth(-1);
+  if (ImGui::InputTextWithHint("##rpcs3", "rpcs3.exe yolu", rpcs3_buf_, sizeof rpcs3_buf_)) {
+    store_.settings.rpcs3_path = rpcs3_buf_;
+    changed = true;
+  }
+  ImGui::TextDisabled("PS3 oyunları RPCS3 ile açılır (rpcs3.net). RPCS3'ü ve PS3 sistem yazılımını bir kez kendin kur;\n"
+                      "oyun klasöründeki PS3_GAME\\USRDIR\\EBOOT.BIN ya da PS3 .iso kütüphanede görünür.");
 
   ImGui::SeparatorText("GÜNCELLEME");
   changed |= ImGui::Checkbox("Açılışta yeni sürüm var mı bak", &store_.settings.check_updates);

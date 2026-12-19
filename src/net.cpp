@@ -151,6 +151,13 @@ std::string buildbot_url(const std::string& core_file) {
 #endif
 }
 
+bool download_system_files(const std::string& pack, const std::filesystem::path& system_dir, std::string& error,
+                           std::atomic<float>* progress) {
+  std::vector<uint8_t> zip;
+  if (!http_get("https://buildbot.libretro.com/assets/system/" + pack, zip, error, progress)) return false;
+  return unzip_all(zip, system_dir, error);
+}
+
 bool download_core(const std::string& core_file, const std::filesystem::path& dir, std::string& error,
                    std::atomic<float>* progress) {
   namespace fs = std::filesystem;

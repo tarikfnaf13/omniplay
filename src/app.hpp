@@ -101,6 +101,11 @@ class App {
   void draw_send();
   int prepare_ps2_bios();
   bool start_ps2_external(const std::string& path);
+  bool start_rpcs3(const std::string& path);
+  void start_system_download(const std::string& pack, const std::string& then_open);
+  void setup_hw_render();
+  void update_pointer();
+  void check_performance(double dt);
   void toast(std::string text, double secs = 2.5);
 
   Options opt_;
@@ -144,9 +149,16 @@ class App {
   bool in_game_ = false, paused_ = false;
   std::string game_path_;
   double game_started_ = 0, frame_acc_ = 0;
+  // Automatic performance: how long the core takes per frame, measured over a few seconds.
+  std::string game_system_;
+  double perf_run_time_ = 0, perf_window_ = 0;
+  int perf_frames_ = 0, perf_level_ = 0;
   SDL_AudioStream* audio_ = nullptr;
   std::unique_ptr<gl::GameTexture> tex_;
   std::unique_ptr<gl::Shader> shader_;
+  std::unique_ptr<gl::Framebuffer> hw_fb_;  // where GPU-rendering cores (PSP, 3DS) draw
+  int gl_major_ = 0, gl_minor_ = 0;          // the window context's version (ES on Android)
+  float game_x_ = 0, game_y_ = 0, game_w_ = 0, game_h_ = 0;  // last game picture rect, window pixels, top-left
   uint64_t shown_serial_ = 0;
   std::vector<SDL_Gamepad*> pads_;
   // folders picked in the (asynchronous) folder dialog, added on the main thread
@@ -154,6 +166,7 @@ class App {
   std::vector<std::string> picked_dirs_;
   char cores_buf_[512] = {};
   char pcsx2_buf_[512] = {};
+  char rpcs3_buf_[512] = {};
 
   std::string pending_ips_;  // an .ips dropped just before its ROM
 

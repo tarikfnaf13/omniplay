@@ -7,6 +7,7 @@
 
 #include "app.hpp"
 #include "net.hpp"
+#include "platform.hpp"
 #include "systems.hpp"
 #include "utf8.hpp"
 
@@ -200,10 +201,37 @@ void App::start_download(const std::string& core_file, const std::string& then_o
   toast("Bu sistem ilk kez açılıyor: çekirdek indiriliyor (" + core_file + ")", 4);
 }
 
+void App::start_system_download(const std::string& pack, const std::string& then_open) {
+  if (download_ && !download_->done) {
+    toast("Başka bir indirme sürüyor", 2);
+    return;
+  }
+  if (download_ && download_->worker.joinable()) download_->worker.join();
+  download_ = std::make_unique<Download>();
+  download_->file = "__system__" + pack;
+  download_->then_open = then_open;
+  fs::path dest = data_dir_ / "system";
+  Download* d = download_.get();
+  d->worker = std::thread([d, dest, pack] {
+    d->ok = download_system_files(pack, dest, d->error, &d->progress);
+    d->done = true;
+  });
+  toast("İlk PSP oyunu: PPSSPP'nin yazı tipi ve sistem dosyaları indiriliyor (10 MB)", 5);
+}
+
 void App::poll_download() {
   if (!download_ || !download_->done) return;
   if (download_->worker.joinable()) download_->worker.join();
   auto d = std::move(download_);
+  if (d->file.starts_with("__system__")) {
+    if (!d->ok) {
+      toast("Sistem dosyaları indirilemedi: " + d->error, 6);
+      return;
+    }
+    toast("Sistem dosyaları hazır", 2);
+    if (!d->then_open.empty()) start_game(d->then_open);
+    return;
+  }
   if (d->file == "__update__") {
     if (!d->ok) {
       toast("Güncelleme indirilemedi: " + d->error, 6);
@@ -318,6 +346,31 @@ int App::prepare_ps2_bios() {
     }
   }
   return count();
+}
+
+bool App::start_rpcs3(const std::string& path) {
+  if constexpr (platform::kMobile) {
+    toast("PS3 oyunları sadece bilgisayarda (RPCS3 ile) açılır", 5);
+    return false;
+  }
+  fs::path exe = path_from_utf8(store_.settings.rpcs3_path);
+  std::error_code ec;
+  if (store_.settings.rpcs3_path.empty() || !fs::is_regular_file(exe, ec)) {
+    toast("RPCS3 bulunamadı: Ayarlar > PS3 bölümünde rpcs3.exe yolunu gir (rpcs3.net)", 7);
+    return false;
+  }
+  std::string exe_s = path_to_utf8(exe);
+  const char* args[] = {exe_s.c_str(), "--no-gui", path.c_str(), nullptr};  // RPCS3 boots the EBOOT.BIN / .iso directly
+  external_ = SDL_CreateProcess(args, false);
+  if (!external_) {
+    toast(std::string("RPCS3 başlatılamadı: ") + SDL_GetError(), 7);
+    return false;
+  }
+  store_.remember(path);
+  store_.save();
+  toast("PS3 oyunu RPCS3 ile açılıyor… kapatınca buraya dönersin", 6);
+  SDL_MinimizeWindow(window_);
+  return true;
 }
 
 bool App::start_ps2_external(const std::string& path) {

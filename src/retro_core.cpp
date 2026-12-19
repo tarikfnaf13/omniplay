@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 #include <libretro.h>
 
+#include <algorithm>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -67,6 +68,10 @@ void cb_sample(int16_t l, int16_t r) {
 }
 size_t cb_batch(const int16_t* data, size_t frames) { return g_active ? g_active->audio_batch(data, frames) : frames; }
 void cb_poll() {}
+uintptr_t cb_hw_framebuffer() { return g_active ? g_active->hw_framebuffer() : 0; }
+retro_proc_address_t cb_hw_proc(const char* name) {
+  return g_active ? reinterpret_cast<retro_proc_address_t>(g_active->hw_proc(name)) : nullptr;
+}
 int16_t cb_input(unsigned port, unsigned device, unsigned index, unsigned id) {
   return g_active ? g_active->input(port, device, index, id) : 0;
 }
@@ -217,6 +222,17 @@ bool RetroCore::load_game(const std::string& path, std::string& error, std::vect
   aspect_ = av.geometry.aspect_ratio;
   width_ = av.geometry.base_width;
   height_ = av.geometry.base_height;
+  max_w_ = std::max(av.geometry.max_width, av.geometry.base_width);
+  max_h_ = std::max(av.geometry.max_height, av.geometry.base_height);
+  if (hw_active_) {  // the core asked for a GPU context while loading: make its framebuffer, then let it set up
+    if (!hw_host_.create || !hw_host_.create(max_w_, max_h_, hw_depth_, hw_stencil_)) {
+      error = "Ekran kartı çizimi başlatılamadı (" + name_ + ")";
+      api_->unload_game();
+      hw_active_ = false;
+      return false;
+    }
+    if (hw_reset_) hw_reset_();
+  }
   api_->set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
   api_->set_controller_port_device(1, RETRO_DEVICE_JOYPAD);
   std::vector<uint8_t> sram;
@@ -248,8 +264,10 @@ void RetroCore::unload() {
     g_active = this;
     if (game_loaded_) {
       write_sram();
+      if (hw_active_ && hw_destroy_) hw_destroy_();  // like RetroArch: the GPU context goes before the game
       api_->unload_game();
     }
+    if (hw_active_ && hw_host_.destroy) hw_host_.destroy();
     if (keep_loaded_ && inited_) {
       if (g_kept.lib && g_kept.lib != lib_) {  // only one kept core: release the older one
         g_kept.api->deinit();
@@ -274,8 +292,11 @@ void RetroCore::unload() {
   frame_.clear();
   audio_.clear();
   rumble_ = {};
-  width_ = height_ = 0;
+  width_ = height_ = max_w_ = max_h_ = 0;
   fmt_ = PixelFormat::RGB1555;
+  hw_active_ = false;
+  hw_reset_ = hw_destroy_ = nullptr;
+  ptr_down_ = false;
 }
 
 void RetroCore::reset() {
@@ -323,7 +344,15 @@ bool RetroCore::load_state(const fs::path& p) {
 }
 
 void RetroCore::video(const void* data, unsigned w, unsigned h, size_t pitch) {
-  if (!data || data == RETRO_HW_FRAME_BUFFER_VALID) return;  // duplicate frame: keep the last picture
+  if (data == RETRO_HW_FRAME_BUFFER_VALID) {  // drawn on the GPU into our framebuffer: only the size travels
+    if (hw_active_) {
+      width_ = w;
+      height_ = h;
+      ++serial_;
+    }
+    return;
+  }
+  if (!data) return;  // duplicate frame: keep the last picture
   frame_565_ = keep_565_ && fmt_ == PixelFormat::RGB565;
   if (frame_565_) {
     frame_.resize(static_cast<size_t>(w) * h * 2);
@@ -350,6 +379,15 @@ int16_t RetroCore::input(unsigned port, unsigned device, unsigned index, unsigne
       return id < 16 ? static_cast<int16_t>((buttons_[port] >> id) & 1) : 0;
     case RETRO_DEVICE_ANALOG:
       return (index < 2 && id < 2) ? analog_[port][index][id] : 0;
+    case RETRO_DEVICE_POINTER:
+      if (port != 0 || index != 0) return 0;
+      switch (id) {
+        case RETRO_DEVICE_ID_POINTER_X: return ptr_x_;
+        case RETRO_DEVICE_ID_POINTER_Y: return ptr_y_;
+        case RETRO_DEVICE_ID_POINTER_PRESSED: return ptr_down_ ? 1 : 0;
+        case RETRO_DEVICE_ID_POINTER_COUNT: return ptr_down_ ? 1 : 0;
+        default: return 0;
+      }
     default:
       return 0;
   }
@@ -440,8 +478,29 @@ bool RetroCore::env(unsigned cmd, void* data) {
     case RETRO_ENVIRONMENT_GET_FASTFORWARDING:
       *static_cast<bool*>(data) = false;
       return true;
+    case RETRO_ENVIRONMENT_SET_HW_RENDER: {
+      auto* cb = static_cast<retro_hw_render_callback*>(data);
+      if (!hw_host_.accepts || !hw_host_.accepts(cb->context_type, cb->version_major, cb->version_minor)) return false;
+      cb->get_current_framebuffer = cb_hw_framebuffer;
+      cb->get_proc_address = cb_hw_proc;
+      hw_active_ = true;
+      hw_bottom_left_ = cb->bottom_left_origin;
+      hw_depth_ = cb->depth;
+      hw_stencil_ = cb->stencil;
+      hw_reset_ = cb->context_reset;
+      hw_destroy_ = cb->context_destroy;
+      return true;
+    }
+    case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
+      if (!hw_host_.preferred) return false;
+      *static_cast<unsigned*>(data) = hw_host_.preferred;
+      return true;
+    case RETRO_ENVIRONMENT_GET_INPUT_DEVICE_CAPABILITIES:
+      *static_cast<uint64_t*>(data) =
+          (1u << RETRO_DEVICE_JOYPAD) | (1u << RETRO_DEVICE_ANALOG) | (1u << RETRO_DEVICE_POINTER);
+      return true;
     default:
-      return false;  // includes SET_HW_RENDER: hardware-rendered cores (PS2) need the GL path, not done yet
+      return false;
   }
 }
 

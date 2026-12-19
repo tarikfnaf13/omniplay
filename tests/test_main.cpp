@@ -5,6 +5,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <memory>
@@ -79,7 +80,7 @@ static void write(const fs::path& p, const std::vector<uint8_t>& data) {
 
 static void t_systems() {
   section("systems");
-  check(all_systems().size() == 11, "11 systems");
+  check(all_systems().size() == 15, "15 systems");
   for (const auto& s : all_systems()) {
     check(system_by_code(s.code) == &s, std::string(s.code) + " found by code");
     check(!s.full.empty() && !s.maker.empty() && !s.core.empty(), std::string(s.code) + " has names and a core");
@@ -87,7 +88,8 @@ static void t_systems() {
   }
   const char* cases[][2] = {{".nes", "NES"}, {".SFC", "SNES"}, {".smc", "SNES"}, {".gb", "GB"},  {".gbc", "GBC"},
                             {".gba", "GBA"}, {".Md", "MD"},    {".gen", "MD"},   {".sms", "SMS"}, {".gg", "GG"},
-                            {".pce", "PCE"}, {".cue", "PS1"},  {".chd", "PS1"},  {".iso", "PS2"}, {".fds", "NES"}};
+                            {".pce", "PCE"}, {".cue", "PS1"},  {".chd", "PS1"},  {".iso", "PS2"}, {".fds", "NES"},
+                            {".nds", "NDS"}, {".3DS", "3DS"},  {".cci", "3DS"},  {".cso", "PSP"}};
   for (auto& c : cases) {
     auto* s = system_for_extension(c[0]);
     check(s && s->code == c[1], std::string(c[0]) + " → " + c[1]);
@@ -97,6 +99,7 @@ static void t_systems() {
   check(core_file_name(*system_by_code("SNES")) == "snes9x_libretro.dll", "Windows core name");
 #endif
   check(system_by_code("NOPE") == nullptr, "unknown code");
+  check(is_external_system(*system_by_code("PS3")) && !is_external_system(*system_by_code("PSP")), "PS3 opens in RPCS3");
 }
 
 static void t_text() {
@@ -165,6 +168,66 @@ static void t_library(const fs::path& tmp) {
   Game g;
   check(game_from_path(path_to_utf8(tmp / "x.pce"), g) && g.system == "PCE" && g.title == "x", "single file");
   check(!game_from_path("readme.md5", g), "unsupported single file");
+
+  // Shared extensions are told apart by what is inside the file.
+  auto iso = [&](const char* name, const char* system_id) {
+    std::vector<uint8_t> d(0x8000 + 64, 0);
+    d[0x8000] = 1;
+    std::memcpy(&d[0x8001], "CD001", 5);
+    std::memcpy(&d[0x8008], system_id, std::strlen(system_id));
+    write(tmp / "disc" / name, d);
+    return path_to_utf8(tmp / "disc" / name);
+  };
+  check(game_from_path(iso("god.iso", "PSP GAME"), g) && g.system == "PSP", "ISO with 'PSP GAME' is PSP");
+  check(game_from_path(iso("ps2.iso", "PLAYSTATION"), g) && g.system == "PS2", "ISO with 'PLAYSTATION' stays PS2");
+  check(game_from_path(iso("ps3.iso", "PS3VOLUME"), g) && g.system == "PS3", "ISO with 'PS3VOLUME' is PS3");
+  write(tmp / "disc" / "shader.cso", {'D', 'X', 'B', 'C', 0, 0});
+  check(!game_from_path(path_to_utf8(tmp / "disc" / "shader.cso"), g), "a compiled shader .cso is not a game");
+  write(tmp / "disc" / "game.cso", {'C', 'I', 'S', 'O', 0, 0, 0, 0});
+  check(game_from_path(path_to_utf8(tmp / "disc" / "game.cso"), g) && g.system == "PSP", "CISO .cso is PSP");
+  // PARAM.SFO with CATEGORY and TITLE, inside a PBP (PSP game vs PS1 classic) and in a PS3 game folder.
+  auto sfo = [](const std::string& category, const std::string& title) {
+    std::string keys = std::string("CATEGORY\0TITLE\0", 15);
+    std::string vals = category + std::string(4 - category.size(), '\0') + title + std::string(1, '\0');
+    std::string h(20 + 32, '\0');
+    auto put32 = [&](size_t at, uint32_t v) { for (int i = 0; i < 4; ++i) h[at + i] = static_cast<char>(v >> (8 * i)); };
+    std::memcpy(h.data(), "\0PSF", 4);
+    put32(8, 52);
+    put32(12, 52 + static_cast<uint32_t>(keys.size()));
+    put32(16, 2);
+    h[20] = 0;  // CATEGORY key at 0, value at 0, 4 bytes
+    put32(24, 4);
+    put32(32, 0);
+    h[36] = 9;  // TITLE key at 9, value at 4
+    put32(40, static_cast<uint32_t>(title.size() + 1));
+    put32(48, 4);
+    return h + keys + vals;
+  };
+  check(sfo_value(sfo("UG", "Uzay Yarisi"), "TITLE") == "Uzay Yarisi" && sfo_value(sfo("UG", "x"), "CATEGORY") == "UG",
+        "PARAM.SFO values read");
+  auto pbp = [&](const char* name, const std::string& category, const std::string& title) {
+    std::string s = sfo(category, title);
+    std::string head(40, '\0');
+    std::memcpy(head.data(), "\0PBP", 4);
+    uint32_t at = 40, end = 40 + static_cast<uint32_t>(s.size());
+    for (int i = 0; i < 4; ++i) head[8 + i] = static_cast<char>(at >> (8 * i)), head[12 + i] = static_cast<char>(end >> (8 * i));
+    std::string all = head + s;
+    write(tmp / "pbp" / name, std::vector<uint8_t>(all.begin(), all.end()));
+    return path_to_utf8(tmp / "pbp" / name);
+  };
+  check(game_from_path(pbp("EBOOT.PBP", "UG", "Uzay Yarisi"), g) && g.system == "PSP" && g.title == "Uzay Yarisi",
+        "PSP .pbp with its PARAM.SFO title");
+  check(game_from_path(pbp("ps1.pbp", "ME", "Eski Oyun"), g) && g.system == "PS1", "PS1 classic .pbp stays PS1");
+  {
+    std::string s = sfo("DG", "Hizli Araba");
+    write(tmp / "ps3" / "Hizli Araba [BLUS12345]" / "PS3_GAME" / "PARAM.SFO", std::vector<uint8_t>(s.begin(), s.end()));
+    write(tmp / "ps3" / "Hizli Araba [BLUS12345]" / "PS3_GAME" / "USRDIR" / "EBOOT.BIN", {0x7f, 'E', 'L', 'F'});
+    write(tmp / "ps3" / "other" / "EBOOT.BIN", {0x7f, 'E', 'L', 'F'});
+    check(game_from_path(path_to_utf8(tmp / "ps3" / "Hizli Araba [BLUS12345]" / "PS3_GAME" / "USRDIR" / "EBOOT.BIN"), g) &&
+              g.system == "PS3" && g.title == "Hizli Araba",
+          "PS3 folder: EBOOT.BIN in PS3_GAME/USRDIR, title from PARAM.SFO");
+    check(!game_from_path(path_to_utf8(tmp / "ps3" / "other" / "EBOOT.BIN"), g), "a loose EBOOT.BIN is not a game");
+  }
 
   Store st(tmp / "data");
   st.load();
