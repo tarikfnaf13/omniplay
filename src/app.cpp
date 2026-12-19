@@ -213,7 +213,6 @@ bool App::init() {
   c[ImGuiCol_TextDisabled] = {0.64f, 0.69f, 0.85f, 1.f};
   c[ImGuiCol_NavHighlight] = {0.56f, 0.82f, 1.f, 1.f};
 
-  wallpaper_ = texture_from_png(assets_dir_ / "wallpaper.png", wall_w_, wall_h_);
   logo_mark_ = texture_from_png(assets_dir_ / "logo-mark.png", mark_w_, mark_h_);
   logo_word_ = texture_from_png(assets_dir_ / "logo-word.png", word_w_, word_h_);
   tex_ = std::make_unique<gl::GameTexture>();
