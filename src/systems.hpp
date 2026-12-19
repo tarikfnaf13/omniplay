@@ -28,6 +28,9 @@ const SystemInfo* system_by_code(std::string_view code);
 /** The system for a file extension such as ".sfc" (any case), or nullptr when unsupported. */
 const SystemInfo* system_for_extension(std::string_view ext);
 
+/** True for systems that open in another program instead of a libretro core (PS3 -> RPCS3). */
+bool is_external_system(const SystemInfo& sys);
+
 /** Core library file name for this platform: "snes9x_libretro.dll" / "libsnes9x_libretro_android.so". */
 std::string core_file_name(const SystemInfo& sys);
 

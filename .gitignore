@@ -6,6 +6,7 @@ out/
 build.log
 installer/Output/
 android/app/cores/
+android/app/core-files/
 android/app/build/
 android/.gradle/
 android/build/

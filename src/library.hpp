@@ -7,6 +7,8 @@
 
 namespace op {
 
+struct SystemInfo;
+
 struct Game {
   std::string path;    // UTF-8
   std::string title;   // cleaned from the file name
@@ -30,6 +32,15 @@ std::vector<Game> scan_library(const std::vector<std::string>& dirs);
 
 /** The game for a single file, if its extension is supported. */
 bool game_from_path(const std::string& path, Game& out);
+
+/** The system of a game file. Shared extensions are told apart by content: .iso (PS2 / PSP / PS3 by the
+    ISO 9660 system identifier), .pbp (PS1 classic or PSP by PARAM.SFO CATEGORY), .cso (PSP only with
+    the "CISO" magic), and PS3 folders (PS3_GAME/USRDIR/EBOOT.BIN). `title`, when given, gets the
+    game's title (from PARAM.SFO when there is one, else from the file name). nullptr when unsupported. */
+const SystemInfo* system_for_file(const std::string& path, std::string* title = nullptr);
+
+/** A string value from a PSP/PS3 PARAM.SFO blob ("" when missing). */
+std::string sfo_value(const std::string& sfo, std::string_view key);
 
 /** Case-insensitive (ASCII + Turkish letters) substring match used by the search box. */
 bool title_matches(std::string_view title, std::string_view query);

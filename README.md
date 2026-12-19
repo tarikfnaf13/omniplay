@@ -9,6 +9,10 @@ aynı kod **Windows, Linux, macOS, Android ve Android TV**'de çalışır.
 **Drag, drop, play.** A free, open-source retro game player with a Turkish-first interface, running libretro cores.
 Since 1.0 it is written in C++20 (SDL3, OpenGL / OpenGL ES, Dear ImGui) and the same code runs on Windows, Linux, macOS, Android and Android TV.
 
+**Konsollar:** NES · SNES · Game Boy / Color / Advance · **Nintendo DS** · **Nintendo 3DS** · Mega Drive · Master System ·
+Game Gear · PC Engine · PS1 · PS2 · **PSP** · **PS3** (PS3 oyunları RPCS3 ile açılır; diğerleri OmniPlay'in içinde).
+PSP, 3DS ve PS2 ekran kartıyla çizilir (libretro donanım çizimi); DS'nin alt ekranına fareyle ya da parmakla dokunulur.
+
 **İndir:** [Releases](https://github.com/tarikfnaf13/omniplay/releases/latest) → `OmniPlay-Setup-<sürüm>.exe` ya da
 taşınabilir `.zip`. Android: [OmniPlay Mobil](https://github.com/tarikfnaf13/omniplay-mobile/releases/latest).
 
@@ -73,7 +77,8 @@ Python 0.3'ün bütün özellikleri burada: ana ekran, kütüphane, arama, favor
 sürükle bırak, **çekirdek indirici** (libretro buildbot), iki oyuncu **tuş atama** ekranı (klavye + kol, ölü bölge,
 çubuk = D-pad, titreşim), **hileler** (kod girme, RetroArch .cht ve Mesen 2 içe aktarma), **IPS Türkçe yaması**
 (ROM'un yanındaki aynı adlı .ips ya da önce bırakılan .ips; dosya değişmez), pil kaydı, hızlı kayıt, oyunu sıfırlama,
-üç shader, en-boy oranı, ses çıkış aygıtı, **PS2** (OmniPlay içinde yazılım çizimiyle ya da harici PCSX2 ile),
+üç shader, en-boy oranı, ses çıkış aygıtı, **PS2** (OmniPlay içinde ekran kartıyla, **otomatik performans**: oyun yavaşlarsa ayarları kendisi hafifletir;
+ya da harici PCSX2 ile), **PSP / DS / 3DS** (çekirdekler ve PSP sistem dosyaları ilk açılışta iner), **PS3** (RPCS3 ile),
 **otomatik güncelleme** (F10) ve **kurulum dosyası**.
 
 Kurulum: `ISCC /DAppVersion=1.0.0 installer\OmniPlayNative.iss` → `installer\Output\OmniPlay-Setup-<sürüm>.exe` (~7 MB).

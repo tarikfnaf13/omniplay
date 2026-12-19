@@ -24,8 +24,8 @@ android {
         applicationId = "com.tarikfnaf13.omniplay"  // same as OmniPlay Mobil 0.x: installs as its update
         minSdk = 24
         targetSdk = 34
-        versionCode = 8  // 1.0.0 was 6, 1.1.0 was 7
-        versionName = "1.1.1"
+        versionCode = 9  // 1.0.0 was 6, 1.1.0 was 7, 1.1.1 was 8
+        versionName = "1.2.0"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }  // armeabi-v7a: 32-bit TV sticks (Mi TV Stick)
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release") }
@@ -58,6 +58,7 @@ android {
 
     sourceSets["main"].apply {
         assets.srcDir(layout.buildDirectory.dir("generated/omniplay-assets"))
+        assets.srcDir("core-files")  // core support files (PPSSPP pack) from fetch-cores.py, under system/
         jniLibs.srcDir("cores")
     }
     packaging { jniLibs { useLegacyPackaging = true } }  // cores are dlopen()ed from the library folder

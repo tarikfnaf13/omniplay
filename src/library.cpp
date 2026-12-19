@@ -4,6 +4,7 @@
 #include <cctype>
 #include <ctime>
 #include <filesystem>
+#include <fstream>
 #include <regex>
 #include <system_error>
 #include <unordered_set>
@@ -91,11 +92,86 @@ std::string fmt_ago(int64_t when, int64_t now) {
   return buf;
 }
 
-bool game_from_path(const std::string& path, Game& out) {
+namespace {
+
+/** `n` bytes at `offset` of a file (shorter or empty when the file ends or cannot be read). */
+std::string read_at(const fs::path& p, uint64_t offset, size_t n) {
+  std::ifstream f(p, std::ios::binary);
+  if (!f.seekg(static_cast<std::streamoff>(offset))) return {};
+  std::string buf(n, '\0');
+  f.read(buf.data(), static_cast<std::streamsize>(n));
+  buf.resize(static_cast<size_t>(f.gcount()));
+  return buf;
+}
+
+uint32_t le32(const std::string& s, size_t at) {
+  if (at + 4 > s.size()) return 0;
+  return static_cast<uint8_t>(s[at]) | static_cast<uint8_t>(s[at + 1]) << 8 | static_cast<uint8_t>(s[at + 2]) << 16 |
+         static_cast<uint32_t>(static_cast<uint8_t>(s[at + 3])) << 24;
+}
+
+}  // namespace
+
+std::string sfo_value(const std::string& sfo, std::string_view key) {
+  // PARAM.SFO: "\0PSF", version, key table offset, data table offset, entry count, then 16-byte entries.
+  if (sfo.size() < 20 || sfo.compare(0, 4, std::string("\0PSF", 4)) != 0) return {};
+  uint32_t keys = le32(sfo, 8), data = le32(sfo, 12), count = le32(sfo, 16);
+  for (uint32_t i = 0; i < count && 20 + i * 16 + 16 <= sfo.size(); ++i) {
+    size_t e = 20 + i * 16;
+    uint32_t key_off = static_cast<uint8_t>(sfo[e]) | static_cast<uint8_t>(sfo[e + 1]) << 8;
+    size_t k = keys + key_off;
+    if (k >= sfo.size() || std::string_view(sfo.c_str() + k) != key) continue;
+    uint32_t len = le32(sfo, e + 4), off = le32(sfo, e + 12);
+    if (data + off + len > sfo.size()) return {};
+    std::string v = sfo.substr(data + off, len);
+    return v.substr(0, v.find('\0'));
+  }
+  return {};
+}
+
+const SystemInfo* system_for_file(const std::string& path, std::string* title) {
   fs::path p = path_from_utf8(path);
-  const SystemInfo* sys = system_for_extension(path_to_utf8(p.extension()));
+  std::string ext = fold_tr(path_to_utf8(p.extension()));
+  // PS3 games are folders: <Game>/PS3_GAME/USRDIR/EBOOT.BIN (RPCS3 opens the EBOOT).
+  if (ext == ".bin" && fold_tr(path_to_utf8(p.filename())) == "eboot.bin" &&
+      fold_tr(path_to_utf8(p.parent_path().filename())) == "usrdir" &&
+      fold_tr(path_to_utf8(p.parent_path().parent_path().filename())) == "ps3_game") {
+    if (title) {
+      fs::path game = p.parent_path().parent_path();
+      *title = sfo_value(read_at(game / "PARAM.SFO", 0, 64 * 1024), "TITLE");
+      if (title->empty()) *title = clean_title(path_to_utf8(game.parent_path().filename()));
+    }
+    return system_by_code("PS3");
+  }
+  const SystemInfo* sys = system_for_extension(ext);
+  if (!sys) return nullptr;
+  if (ext == ".iso") {  // ISO 9660 primary volume descriptor: the system identifier names the console
+    std::string pvd = read_at(p, 0x8000, 40);
+    if (pvd.size() == 40 && pvd.compare(1, 5, "CD001") == 0) {
+      if (pvd.compare(8, 8, "PSP GAME") == 0) sys = system_by_code("PSP");
+      else if (pvd.compare(8, 9, "PS3VOLUME") == 0) sys = system_by_code("PS3");
+    }
+  } else if (ext == ".cso") {  // compressed PSP ISO; other programs use .cso for compiled shaders
+    if (read_at(p, 0, 4) != "CISO") return nullptr;
+  } else if (ext == ".pbp") {  // PSP package: PS1 classics carry CATEGORY "ME", PSP games anything else
+    std::string head = read_at(p, 0, 40);
+    if (head.size() == 40 && head.compare(0, 4, std::string("\0PBP", 4)) == 0) {
+      uint32_t sfo_at = le32(head, 8), sfo_end = le32(head, 12);
+      std::string sfo = sfo_end > sfo_at ? read_at(p, sfo_at, std::min<uint32_t>(sfo_end - sfo_at, 64 * 1024)) : "";
+      std::string category = sfo_value(sfo, "CATEGORY");
+      if (!category.empty() && category != "ME") sys = system_by_code("PSP");
+      if (title) *title = sfo_value(sfo, "TITLE");
+    }
+  }
+  if (title && title->empty()) *title = clean_title(path_to_utf8(p.stem()));
+  return sys;
+}
+
+bool game_from_path(const std::string& path, Game& out) {
+  std::string title;
+  const SystemInfo* sys = system_for_file(path, &title);
   if (!sys) return false;
-  out = {path, clean_title(path_to_utf8(p.stem())), std::string(sys->code)};
+  out = {path, title, std::string(sys->code)};
   return true;
 }
 

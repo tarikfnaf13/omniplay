@@ -3,6 +3,7 @@
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
+#include <libretro.h>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
@@ -13,11 +14,13 @@
 #include <map>
 
 #include "image.hpp"
+
 #include "patch.hpp"
 #include "platform.hpp"
 #include "touch_pad.hpp"
 #include "systems.hpp"
 #include "utf8.hpp"
+#include "zip.hpp"
 
 namespace fs = std::filesystem;
 
@@ -127,8 +130,6 @@ bool App::init() {
   }
   if (!opt_.shader.empty()) store_.settings.shader = opt_.shader;
 
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, platform::kMobile ? 2 : 3);
-  SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, platform::kMobile ? 0 : 3);
   SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, platform::kMobile ? SDL_GL_CONTEXT_PROFILE_ES : SDL_GL_CONTEXT_PROFILE_CORE);
   SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 #if defined(__APPLE__)
@@ -149,7 +150,24 @@ bool App::init() {
       SDL_DestroySurface(s);
     }
   }
-  gl_ = SDL_GL_CreateContext(window_);
+  // The newest context the driver gives: GPU-rendering cores ask for OpenGL 3.3-4.6 (PSP, 3DS) or GLES 3.
+  // OmniPlay itself only needs OpenGL 3.3 / GLES 2.0, so old GPUs (Mali-450 TV sticks) still start.
+#if defined(__ANDROID__)
+  static const int kVersions[][2] = {{3, 2}, {3, 0}, {2, 0}};
+#elif defined(__APPLE__)
+  static const int kVersions[][2] = {{4, 1}, {3, 3}};
+#else
+  static const int kVersions[][2] = {{4, 6}, {4, 3}, {3, 3}};
+#endif
+  for (const auto& v : kVersions) {
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, v[0]);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, v[1]);
+    if ((gl_ = SDL_GL_CreateContext(window_))) {
+      gl_major_ = v[0];
+      gl_minor_ = v[1];
+      break;
+    }
+  }
   if (!gl_ || !gl::load_functions()) {
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OmniPlay",
                              platform::kMobile ? "OpenGL ES 2.0 başlatılamadı." : "OpenGL 3.3 başlatılamadı. Ekran kartı sürücünü güncellemeyi dene.", window_);
@@ -157,6 +175,8 @@ bool App::init() {
   }
   SDL_GL_MakeCurrent(window_, gl_);
   SDL_GL_SetSwapInterval(store_.settings.vsync && opt_.shot.empty() ? 1 : 0);
+  SDL_Log("OpenGL%s %d.%d context", platform::kMobile ? " ES" : "", gl_major_, gl_minor_);
+  setup_hw_render();
 
   IMGUI_CHECKVERSION();
   ImGui::CreateContext();
@@ -359,6 +379,24 @@ bool App::start_game(const std::string& path) {
   stop_game();
   if (g.system == "PS2" && store_.settings.ps2_mode == "pcsx2") return start_ps2_external(path);
   const SystemInfo* sys = system_by_code(g.system);
+  if (is_external_system(*sys)) return start_rpcs3(path);
+  if (g.system == "PSP" && !fs::exists(data_dir_ / "system" / "PPSSPP" / "ppge_atlas.zim", ec)) {
+    // PPSSPP needs its font / firmware pack (from the libretro buildbot) in system/PPSSPP.
+    if constexpr (platform::kMobile) {
+      size_t size = 0;
+      void* data = SDL_LoadFile("system/PPSSPP.zip", &size);  // packed into the APK
+      std::vector<uint8_t> zip(static_cast<uint8_t*>(data), static_cast<uint8_t*>(data) + (data ? size : 0));
+      SDL_free(data);
+      std::string err;
+      if (zip.empty() || !unzip_all(zip, data_dir_ / "system", err)) {
+        toast("PSP dosyaları açılamadı " + err, 6);
+        return false;
+      }
+    } else {
+      start_system_download("PPSSPP.zip", path);  // opens the game when the files have arrived
+      return false;
+    }
+  }
   std::string file = core_file_name(*sys);
   fs::path core = find_core(file);
   if (core.empty()) {
@@ -381,6 +419,15 @@ bool App::start_game(const std::string& path) {
       if (fold_tr(path_to_utf8(e.path().extension())) == ".bin" && bios.empty()) bios = path_to_utf8(e.path().filename());
     overrides = {{"pcsx2_renderer", "Software (SW)"}, {"pcsx2_bios", bios},
                  {"pcsx2_sw_renderer_threads", std::to_string(store_.settings.ps2_threads)}};
+    if (store_.settings.auto_perf) {
+      // Weak CPUs (school PCs) stall on the software renderer: draw on the GPU when it can (PCSX2's OpenGL
+      // renderer wants OpenGL 4.3), and run VU1 on its own thread when there are cores to spare.
+      const int cpus = SDL_GetNumLogicalCPUCores();
+      if (gl_major_ * 10 + gl_minor_ >= 43) overrides["pcsx2_renderer"] = "OpenGL";
+      else overrides["pcsx2_sw_renderer_threads"] = std::to_string(std::clamp(cpus - 2, 1, 8));
+      if (cpus >= 4) overrides["pcsx2_mtvu"] = "enabled";
+      overrides["pcsx2_upscale_multiplier"] = "1x (Native)";
+    }
     toast("PS2 yükleniyor… ilk açılış birkaç saniye sürebilir", 5);
   }
   if (g.system == "PS1") {
@@ -421,6 +468,9 @@ bool App::start_game(const std::string& path) {
   game_path_ = path;
   game_started_ = now_;
   frame_acc_ = 0;
+  game_system_ = g.system;
+  perf_run_time_ = perf_window_ = 0;
+  perf_frames_ = perf_level_ = 0;
   shown_serial_ = 0;
   cheats_ = load_cheats(data_dir_ / "cheats", mesen_cheats_dir(), path_to_utf8(fpath.stem()), cheat_source_);
   if (std::ranges::any_of(cheats_, &Cheat::enabled)) core_.apply_cheats(cheats_);
@@ -467,7 +517,80 @@ fs::path App::state_path() const {
   return data_dir_ / "states" / (path_from_utf8(game_path_).stem().u8string() + u8".state");
 }
 
+void App::setup_hw_render() {
+  RetroCore::HwHost h;
+  const bool es = platform::kMobile;
+  const int have = gl_major_ * 10 + gl_minor_;
+  h.accepts = [es, have](unsigned type, unsigned major, unsigned minor) {
+    const int want = static_cast<int>(major * 10 + minor);
+    if (es) {
+      if (type == RETRO_HW_CONTEXT_OPENGLES2) return have >= 20;
+      if (type == RETRO_HW_CONTEXT_OPENGLES3) return have >= 30;
+      if (type == RETRO_HW_CONTEXT_OPENGLES_VERSION) return want <= have;
+      return false;
+    }
+    // Only core-profile GL: legacy (compatibility) GL would need a different window context.
+    return type == RETRO_HW_CONTEXT_OPENGL_CORE && want <= have;
+  };
+  h.preferred = es ? (have >= 30 ? RETRO_HW_CONTEXT_OPENGLES3 : RETRO_HW_CONTEXT_OPENGLES2) : RETRO_HW_CONTEXT_OPENGL_CORE;
+  h.framebuffer = [this] { return static_cast<uintptr_t>(hw_fb_ ? hw_fb_->fbo() : 0); };
+  h.proc = [](const char* name) { return gl::proc_address(name); };
+  h.create = [this](unsigned w, unsigned hh, bool depth, bool stencil) {
+    if (!hw_fb_) hw_fb_ = std::make_unique<gl::Framebuffer>();
+    // Cores report the size at their highest resolution setting (3DS: 7200x4800); they draw at the default one.
+    const unsigned cap = 4096;
+    return hw_fb_->create(static_cast<int>(std::min(w, cap)), static_cast<int>(std::min(hh, cap)), depth, stencil);
+  };
+  h.destroy = [this] {
+    if (hw_fb_) hw_fb_->destroy();
+  };
+  core_.set_hw_host(std::move(h));
+}
+
+void App::check_performance(double dt) {
+  // Every few seconds: share of each frame's time budget the core used. Above ~92% the game cannot keep full
+  // speed, so step to a lighter setting (live options only; ones marked "Restart" by the core are set at start).
+  struct Step {
+    const char* key;
+    const char* value;
+  };
+  static const Step kPs2[] = {{"pcsx2_ee_cycle_skip", "Mild Underclock"},
+                              {"pcsx2_ee_cycle_rate", "75% (Underclock)"},
+                              {"pcsx2_blending_accuracy", "Minimum"},
+                              {"pcsx2_ee_cycle_skip", "Moderate Underclock"},
+                              {"pcsx2_ee_cycle_rate", "60% (Underclock)"}};
+  perf_window_ += dt;
+  if (perf_window_ < 4.0) return;
+  const double budget = perf_frames_ / std::max(1.0, core_.fps());
+  const double load = budget > 0 ? perf_run_time_ / budget : 0;
+  perf_run_time_ = perf_window_ = 0;
+  perf_frames_ = 0;
+  if (!store_.settings.auto_perf || game_system_ != "PS2" || load < 0.92) return;
+  constexpr int kSteps = static_cast<int>(std::size(kPs2));
+  if (perf_level_ >= kSteps) return;
+  const Step& s = kPs2[perf_level_++];
+  core_.set_variable(s.key, s.value);
+  SDL_Log("auto performance: load %.0f%% -> %s = %s", load * 100, s.key, s.value);
+  toast("Oyun yavaş: performans için ayar hafifletildi (" + std::to_string(perf_level_) + "/" + std::to_string(kSteps) + ")", 3);
+}
+
+void App::update_pointer() {
+  // Mouse (and, on phones, a finger: SDL turns touches into mouse events) on the game picture -> libretro pointer.
+  float mx = 0, my = 0;
+  SDL_MouseButtonFlags b = SDL_GetMouseState(&mx, &my);
+  int w = 0, h = 0, pw = 0, ph = 0;
+  SDL_GetWindowSize(window_, &w, &h);
+  SDL_GetWindowSizeInPixels(window_, &pw, &ph);
+  const float px = mx * (w ? static_cast<float>(pw) / static_cast<float>(w) : 1.0f);
+  const float py = my * (h ? static_cast<float>(ph) / static_cast<float>(h) : 1.0f);
+  const bool inside = game_w_ > 0 && px >= game_x_ && px < game_x_ + game_w_ && py >= game_y_ && py < game_y_ + game_h_;
+  auto axis = [](float t) { return static_cast<int16_t>(std::clamp(t * 2.0f - 1.0f, -1.0f, 1.0f) * 32767.0f); };
+  core_.set_pointer(inside ? axis((px - game_x_) / game_w_) : -32768, inside ? axis((py - game_y_) / game_h_) : -32768,
+                    inside && (b & SDL_BUTTON_LMASK) && !paused_);
+}
+
 void App::update_game_input() {
+  update_pointer();
   int nkeys = 0;
   const bool* keys = SDL_GetKeyboardState(&nkeys);
   for (int port = 0; port < 2; ++port) {
@@ -539,7 +662,10 @@ void App::run_game_frames(double dt) {
   if (!fast && queued < 0.04) frame_acc_ += frame_dt * 0.25;
   int ran = 0;
   while (frame_acc_ >= frame_dt && ran < (fast ? 8 : 3)) {
+    const uint64_t t0 = SDL_GetPerformanceCounter();
     core_.run();
+    perf_run_time_ += static_cast<double>(SDL_GetPerformanceCounter() - t0) / static_cast<double>(SDL_GetPerformanceFrequency());
+    ++perf_frames_;
     frame_acc_ -= frame_dt;
     ++ran;
     auto& a = core_.audio();
@@ -547,7 +673,18 @@ void App::run_game_frames(double dt) {
     a.clear();
   }
   if (frame_acc_ > 0.25) frame_acc_ = 0;  // after a stall (window drag) do not try to catch up
-  if (core_.frame_serial() != shown_serial_) {
+  if (!fast) check_performance(dt);
+  if (core_.hw_rendered()) {
+    // The core drew with OpenGL into hw_fb_ and may have left any state behind.
+    int pw = 0, ph = 0;
+    SDL_GetWindowSizeInPixels(window_, &pw, &ph);
+    gl::reset_state_after_core(pw, ph);
+    if (core_.frame_serial() != shown_serial_ && hw_fb_) {
+      tex_->show_external(hw_fb_->texture(), hw_fb_->width(), hw_fb_->height(), static_cast<int>(core_.width()),
+                          static_cast<int>(core_.height()), core_.hw_bottom_left());
+      shown_serial_ = core_.frame_serial();
+    }
+  } else if (core_.frame_serial() != shown_serial_) {
     tex_->upload(core_.frame(), static_cast<int>(core_.width()), static_cast<int>(core_.height()), core_.frame_is_565());
     shown_serial_ = core_.frame_serial();
   }
@@ -838,6 +975,10 @@ int App::run() {
       int gw = pw, gh = static_cast<int>(pw / aspect);
       if (gh > ph) gh = ph, gw = static_cast<int>(ph * aspect);
       tex_->draw(*shader_, (pw - gw) / 2, (ph - gh) / 2, gw, gh, static_cast<float>(now_));
+      game_x_ = static_cast<float>((pw - gw) / 2);  // centred, so the same from the top as from the bottom
+      game_y_ = static_cast<float>(ph - gh - (ph - gh) / 2);
+      game_w_ = static_cast<float>(gw);
+      game_h_ = static_cast<float>(gh);
       glViewport(0, 0, pw, ph);
     }
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());

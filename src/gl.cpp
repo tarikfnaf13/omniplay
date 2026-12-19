@@ -42,8 +42,21 @@ GLFN(PFNGLDELETEBUFFERSPROC, DeleteBuffers, glDeleteBuffers)
 GLFN(PFNGLVERTEXATTRIBPOINTERPROC, VertexAttribPointer, glVertexAttribPointer)
 GLFN(PFNGLENABLEVERTEXATTRIBARRAYPROC, EnableVertexAttribArray, glEnableVertexAttribArray)
 GLFN(PFNGLACTIVETEXTUREPROC, ActiveTexture, glActiveTexture)
+GLFN(PFNGLUNIFORM3FPROC, Uniform3f, glUniform3f)
+// Framebuffers for GPU-rendering cores
+GLFN(PFNGLGENFRAMEBUFFERSPROC, GenFramebuffers, glGenFramebuffers)
+GLFN(PFNGLBINDFRAMEBUFFERPROC, BindFramebuffer, glBindFramebuffer)
+GLFN(PFNGLFRAMEBUFFERTEXTURE2DPROC, FramebufferTexture2D, glFramebufferTexture2D)
+GLFN(PFNGLGENRENDERBUFFERSPROC, GenRenderbuffers, glGenRenderbuffers)
+GLFN(PFNGLBINDRENDERBUFFERPROC, BindRenderbuffer, glBindRenderbuffer)
+GLFN(PFNGLRENDERBUFFERSTORAGEPROC, RenderbufferStorage, glRenderbufferStorage)
+GLFN(PFNGLFRAMEBUFFERRENDERBUFFERPROC, FramebufferRenderbuffer, glFramebufferRenderbuffer)
+GLFN(PFNGLCHECKFRAMEBUFFERSTATUSPROC, CheckFramebufferStatus, glCheckFramebufferStatus)
+GLFN(PFNGLDELETEFRAMEBUFFERSPROC, DeleteFramebuffers, glDeleteFramebuffers)
+GLFN(PFNGLDELETERENDERBUFFERSPROC, DeleteRenderbuffers, glDeleteRenderbuffers)
 #undef GLFN
 #if !defined(__ANDROID__)
+PFNGLBINDSAMPLERPROC BindSampler;  // GL 3.3: only reset after GPU-rendering cores
 // Desktop core profiles need a vertex array object; OpenGL ES 2.0 has none.
 PFNGLGENVERTEXARRAYSPROC GenVertexArrays;
 PFNGLBINDVERTEXARRAYPROC BindVertexArray;
@@ -75,8 +88,10 @@ std::string for_this_gl(std::string src, bool vertex) {
 constexpr const char* kVertex = R"(#version 330 core
 in vec2 aPos;
 out vec2 vUV;
+uniform vec3 uUV;  // xy: used part of the texture, z: 1 when rows run bottom-up (GPU-rendered cores)
 void main() {
-  vUV = vec2(aPos.x, 1.0 - aPos.y);  // texture row 0 is the top of the picture
+  // CPU pictures have texture row 0 at the top; a GPU frame has it at the bottom.
+  vUV = vec2(aPos.x, mix(1.0 - aPos.y, aPos.y, uUV.z)) * uUV.xy;
   gl_Position = vec4(aPos * 2.0 - 1.0, 0.0, 1.0);
 })";
 
@@ -148,7 +163,13 @@ bool load_functions() {
          load(BindBuffer, "glBindBuffer") && load(BufferData, "glBufferData") && load(DeleteBuffers, "glDeleteBuffers") &&
          load(VertexAttribPointer, "glVertexAttribPointer") && load(EnableVertexAttribArray, "glEnableVertexAttribArray") &&
          load(GenVertexArrays, "glGenVertexArrays") && load(BindVertexArray, "glBindVertexArray") &&
-         load(DeleteVertexArrays, "glDeleteVertexArrays") && load(ActiveTexture, "glActiveTexture");
+         load(DeleteVertexArrays, "glDeleteVertexArrays") && load(ActiveTexture, "glActiveTexture") &&
+         load(Uniform3f, "glUniform3f") && load(GenFramebuffers, "glGenFramebuffers") &&
+         load(BindFramebuffer, "glBindFramebuffer") && load(FramebufferTexture2D, "glFramebufferTexture2D") &&
+         load(GenRenderbuffers, "glGenRenderbuffers") && load(BindRenderbuffer, "glBindRenderbuffer") &&
+         load(RenderbufferStorage, "glRenderbufferStorage") && load(FramebufferRenderbuffer, "glFramebufferRenderbuffer") &&
+         load(CheckFramebufferStatus, "glCheckFramebufferStatus") && load(DeleteFramebuffers, "glDeleteFramebuffers") &&
+         load(DeleteRenderbuffers, "glDeleteRenderbuffers") && load(BindSampler, "glBindSampler");
 #endif
 }
 
@@ -187,15 +208,19 @@ bool Shader::load(const std::filesystem::path& dir, const std::string& name, std
   u_src_ = GetUniformLocation(p, "uSrcSize");
   u_out_ = GetUniformLocation(p, "uOutSize");
   u_time_ = GetUniformLocation(p, "uTime");
+  u_uv_ = GetUniformLocation(p, "uUV");
   return ok;
 }
 
-void Shader::use(int src_w, int src_h, int out_w, int out_h, float time) const {
+void Shader::use(int src_w, int src_h, int out_w, int out_h, float time, const float* uv) const {
+  static const float kWhole[3] = {1, 1, 0};
+  if (!uv) uv = kWhole;
   UseProgram(prog_);
   Uniform1i(u_tex_, 0);
   Uniform2f(u_src_, static_cast<float>(src_w), static_cast<float>(src_h));
   Uniform2f(u_out_, static_cast<float>(out_w), static_cast<float>(out_h));
   Uniform1f(u_time_, time);
+  Uniform3f(u_uv_, uv[0], uv[1], uv[2]);
 }
 
 GameTexture::~GameTexture() {
@@ -206,24 +231,38 @@ GameTexture::~GameTexture() {
 #endif
 }
 
+void GameTexture::ensure_quad() {
+  if (vbo_) return;
+  static const float tri[6] = {0, 0, 2, 0, 0, 2};
+  GenBuffers(1, &vbo_);
+  BindBuffer(GL_ARRAY_BUFFER, vbo_);
+  BufferData(GL_ARRAY_BUFFER, sizeof tri, tri, GL_STATIC_DRAW);
+#if !defined(__ANDROID__)
+  GenVertexArrays(1, &vao_);
+  BindVertexArray(vao_);
+  EnableVertexAttribArray(0);
+  VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+  BindVertexArray(0);
+#endif
+  BindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void GameTexture::show_external(unsigned tex, int tex_w, int tex_h, int w, int h, bool bottom_up) {
+  ensure_quad();
+  ext_tex_ = tex;
+  ext_tex_w_ = tex_w;
+  ext_tex_h_ = tex_h;
+  ext_w_ = w;
+  ext_h_ = h;
+  ext_bottom_up_ = bottom_up;
+}
+
 void GameTexture::upload(const std::vector<uint8_t>& px, int w, int h, bool rgb565) {
   const size_t bpp = rgb565 ? 2 : 4;
   if (w <= 0 || h <= 0 || px.size() < static_cast<size_t>(w) * h * bpp) return;
-  if (!tex_) {
-    glGenTextures(1, &tex_);
-    static const float tri[6] = {0, 0, 2, 0, 0, 2};
-    GenBuffers(1, &vbo_);
-    BindBuffer(GL_ARRAY_BUFFER, vbo_);
-    BufferData(GL_ARRAY_BUFFER, sizeof tri, tri, GL_STATIC_DRAW);
-#if !defined(__ANDROID__)
-    GenVertexArrays(1, &vao_);
-    BindVertexArray(vao_);
-    EnableVertexAttribArray(0);
-    VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
-    BindVertexArray(0);
-#endif
-    BindBuffer(GL_ARRAY_BUFFER, 0);
-  }
+  ext_tex_ = 0;
+  ensure_quad();
+  if (!tex_) glGenTextures(1, &tex_);
   ActiveTexture(GL_TEXTURE0);
   glBindTexture(GL_TEXTURE_2D, tex_);
   glPixelStorei(GL_UNPACK_ALIGNMENT, rgb565 ? 2 : 4);
@@ -246,12 +285,19 @@ void GameTexture::upload(const std::vector<uint8_t>& px, int w, int h, bool rgb5
 }
 
 void GameTexture::draw(const Shader& sh, int x, int y, int w, int h, float time) const {
-  if (!tex_ || w <= 0 || h <= 0) return;
+  const unsigned tex = ext_tex_ ? ext_tex_ : tex_;
+  if (!tex || w <= 0 || h <= 0) return;
   glViewport(x, y, w, h);
   glDisable(GL_BLEND);
-  sh.use(w_, h_, w, h, time);
+  if (ext_tex_) {
+    const float uv[3] = {static_cast<float>(ext_w_) / static_cast<float>(ext_tex_w_),
+                         static_cast<float>(ext_h_) / static_cast<float>(ext_tex_h_), ext_bottom_up_ ? 1.0f : 0.0f};
+    sh.use(ext_tex_w_, ext_tex_h_, w, h, time, uv);
+  } else {
+    sh.use(w_, h_, w, h, time);
+  }
   ActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, tex_);
+  glBindTexture(GL_TEXTURE_2D, tex);
   const GLint filter = sh.nearest() ? GL_NEAREST : GL_LINEAR;
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
@@ -267,6 +313,85 @@ void GameTexture::draw(const Shader& sh, int x, int y, int w, int h, float time)
   BindVertexArray(0);
 #endif
   UseProgram(0);
+}
+
+bool Framebuffer::create(int w, int h, bool depth, bool stencil) {
+  destroy();
+  if (w <= 0 || h <= 0) return false;
+  glGenTextures(1, &tex_);
+  glBindTexture(GL_TEXTURE_2D, tex_);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+#if defined(__ANDROID__)
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+#else
+  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+#endif
+  glBindTexture(GL_TEXTURE_2D, 0);
+  GenFramebuffers(1, &fbo_);
+  BindFramebuffer(GL_FRAMEBUFFER, fbo_);
+  FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex_, 0);
+  if (depth || stencil) {
+    GenRenderbuffers(1, &rb_);
+    BindRenderbuffer(GL_RENDERBUFFER, rb_);
+#if defined(__ANDROID__)
+    RenderbufferStorage(GL_RENDERBUFFER, stencil ? GL_DEPTH24_STENCIL8_OES : GL_DEPTH_COMPONENT16, w, h);
+    FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb_);
+    if (stencil) FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb_);
+#else
+    RenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, w, h);
+    FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb_);
+#endif
+    BindRenderbuffer(GL_RENDERBUFFER, 0);
+  }
+  bool ok = CheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+  glClearColor(0, 0, 0, 1);
+  glClear(GL_COLOR_BUFFER_BIT);
+  BindFramebuffer(GL_FRAMEBUFFER, 0);
+  w_ = w;
+  h_ = h;
+  if (!ok) destroy();
+  return ok;
+}
+
+void Framebuffer::destroy() {
+  if (fbo_) DeleteFramebuffers(1, &fbo_);
+  if (rb_) DeleteRenderbuffers(1, &rb_);
+  if (tex_) glDeleteTextures(1, &tex_);
+  fbo_ = rb_ = tex_ = 0;
+  w_ = h_ = 0;
+}
+
+void* proc_address(const char* name) { return reinterpret_cast<void*>(SDL_GL_GetProcAddress(name)); }
+
+void reset_state_after_core(int window_w, int window_h) {
+  BindFramebuffer(GL_FRAMEBUFFER, 0);
+  glViewport(0, 0, window_w, window_h);
+  glDisable(GL_DEPTH_TEST);
+  glDisable(GL_STENCIL_TEST);
+  glDisable(GL_CULL_FACE);
+  glDisable(GL_SCISSOR_TEST);
+  glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+  glDepthMask(GL_TRUE);
+  glFrontFace(GL_CCW);
+  UseProgram(0);
+  BindBuffer(GL_ARRAY_BUFFER, 0);
+  glStencilMask(0xFFFFFFFF);
+#if !defined(__ANDROID__)
+  BindVertexArray(0);
+  glDisable(GL_FRAMEBUFFER_SRGB);
+  glDisable(GL_RASTERIZER_DISCARD);
+  glDisable(GL_PRIMITIVE_RESTART);
+  glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+  glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+  if (BindSampler) BindSampler(0, 0);  // a sampler object left on unit 0 overrides our texture filtering
+#endif
+  ActiveTexture(GL_TEXTURE0);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+  glPixelStorei(GL_PACK_ALIGNMENT, 4);
 }
 
 std::vector<uint8_t> read_pixels(int w, int h) {

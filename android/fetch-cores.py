@@ -7,17 +7,30 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-CORES = ["fceumm", "snes9x", "gambatte", "mgba", "genesis_plus_gx", "mednafen_pce_fast", "pcsx_rearmed"]
 ABIS = ["arm64-v8a", "armeabi-v7a", "x86_64"]
+# core -> ABIs it is bundled for. PSP stays off x86_64 (emulators only) to keep the APK small; the 3DS core
+# (Citra) exists for 64-bit ARM only and needs OpenGL ES 3.2.
+CORES = {c: ABIS for c in ["fceumm", "snes9x", "gambatte", "mgba", "genesis_plus_gx", "mednafen_pce_fast", "pcsx_rearmed",
+                           "melondsds"]}
+CORES["ppsspp"] = ["arm64-v8a", "armeabi-v7a"]
+CORES["citra"] = ["arm64-v8a"]
+# PPSSPP's font / firmware pack, unpacked by the app into its system folder on the first PSP game.
+SYSTEM_PACKS = {"PPSSPP.zip": "https://buildbot.libretro.com/assets/system/PPSSPP.zip"}
+FILES = Path(__file__).resolve().parent / "app" / "core-files" / "system"
 URL = "https://buildbot.libretro.com/nightly/android/latest/{abi}/{core}_libretro_android.so.zip"
 OUT = Path(__file__).resolve().parent / "app" / "cores"
 
 for abi in ABIS:
     (OUT / abi).mkdir(parents=True, exist_ok=True)
-    for core in CORES:
+    for core in [c for c, abis in CORES.items() if abi in abis]:
         name = f"{core}_libretro_android.so"
         blob = urllib.request.urlopen(URL.format(abi=abi, core=core), timeout=300).read()
         data = zipfile.ZipFile(io.BytesIO(blob)).read(name)
         (OUT / abi / ("lib" + name)).write_bytes(data)  # jniLibs need the "lib" prefix
         print(f"{abi:10} {name:40} {len(data) / 1048576:6.1f} MB")
+FILES.mkdir(parents=True, exist_ok=True)
+for name, url in SYSTEM_PACKS.items():
+    blob = urllib.request.urlopen(url, timeout=300).read()
+    (FILES / name).write_bytes(blob)
+    print(f"system     {name:40} {len(blob) / 1048576:6.1f} MB")
 sys.exit(0)
