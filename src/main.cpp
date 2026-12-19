@@ -16,6 +16,14 @@ int main(int argc, char** argv) {
     if (!ok) SDL_Log("download failed: %s", err.c_str());
     return ok ? 0 : 1;
   }
+  // OmniPlayNative --download-rpcs3 <folder>: install RPCS3 there and exit (checks the installer; does not run RPCS3).
+  if (argc == 3 && std::string(argv[1]) == "--download-rpcs3") {
+    std::string err;
+    std::filesystem::path exe;
+    bool ok = op::download_rpcs3(op::path_from_utf8(argv[2]), exe, err);
+    SDL_Log("%s", ok ? ("rpcs3 ready: " + op::path_to_utf8(exe)).c_str() : ("rpcs3 failed: " + err).c_str());
+    return ok ? 0 : 1;
+  }
   op::App app(op::parse_options(argc, argv));
   return app.run();
 }
