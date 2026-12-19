@@ -130,14 +130,29 @@ void App::draw_card(float x, float y, float w, float h, const View& v, bool sele
   CardLook L = look_of(v);
   float alpha = selected ? 1.f : std::max(0.38f, 1.f - fade * 0.45f);
   ImVec2 a{x, y}, b{x + w, y + h};
-  if (selected) {  // soft glow in the system colour
-    for (int i = 6; i >= 1; --i) {
-      float g = i * 5 * S;
-      dl->AddRectFilled({a.x - g, a.y - g}, {b.x + g, b.y + g}, rgba(L.c1, 10), 12 * S + g);
-    }
-  }
   grad_rect(dl, a, b, with_alpha(rgba(L.c1), alpha), with_alpha(rgba(L.c2), alpha), 10 * S);
+  // Multicart label print: a sunburst from the right third and a halftone screen under it, in the card's own ink.
+  dl->PushClipRect(a, b, true);
+  {
+    ImVec2 o{b.x - w * 0.2f, a.y + h * 0.62f};
+    float R = w * 1.2f;
+    for (int i = 0; i < 24; i += 2) {
+      float t0 = i * kPi / 12, t1 = (i + 1) * kPi / 12;
+      dl->AddTriangleFilled(o, {o.x + R * std::cos(t0), o.y + R * std::sin(t0)}, {o.x + R * std::cos(t1), o.y + R * std::sin(t1)},
+                            rgba(255, 255, 255, static_cast<int>(16 * alpha)));
+    }
+    const float g = 7 * S * k;
+    for (float y = a.y + h * 0.5f; y < b.y; y += g)
+      for (float x = a.x + w * 0.55f; x < b.x; x += g) {
+        float r = 1.4f * S * k * (y - a.y - h * 0.5f) / (h * 0.5f);
+        if (r > 0.3f) dl->AddRectFilled({x - r, y - r}, {x + r, y + r}, rgba(0, 0, 0, static_cast<int>(40 * alpha)));
+      }
+  }
+  dl->PopClipRect();
   scanlines(dl, {a.x + 8 * S, a.y + 2}, {b.x - 8 * S, b.y - 2}, 3 * S, rgba(0, 0, 0, static_cast<int>(22 * alpha)));
+  // Signature: the grip notch on the left edge of a cartridge shell.
+  float nm = (a.y + b.y) / 2, nh = 14 * S * k;
+  dl->AddRectFilled({a.x - 1, nm - nh}, {a.x + 5 * S * k, nm + nh}, rgba(15, 17, 25), 3 * S);
   ImU32 white = with_alpha(rgba(255, 255, 255), alpha), soft = with_alpha(rgba(232, 238, 255), alpha * 0.92f);
   size_t n = view_count(library_, store_, v);
   float fs = f_small_->FontSize * ImGui::GetIO().FontGlobalScale * k;
@@ -165,19 +180,21 @@ void App::draw_menu(double t) {
   view_ = views[vi];
   CardLook look = look_of(view_);
 
-  // Backdrop: the multicart-label wallpaper (cover-fit), darkened, tinted by the selected card's colour.
-  if (wallpaper_) {
-    float k = std::max(W / wall_w_, H / wall_h_);
-    float uw = W / (wall_w_ * k), uh = H / (wall_h_ * k);
-    dl->AddImage(static_cast<ImTextureID>(wallpaper_), {0, 0}, {W, H}, {(1 - uw) / 2, (1 - uh) / 2},
-                 {(1 + uw) / 2, (1 + uh) / 2});
-  } else {
-    dl->AddRectFilled({0, 0}, {W, H}, rgba(8, 12, 48));
+  // Backdrop: a quiet graphite shelf, so the selected cartridge card is the one bright thing on screen.
+  // A faint print-dot screen fades in toward the corners (the multicart label lives inside the card).
+  dl->AddRectFilledMultiColor({0, 0}, {W, H}, rgba(16, 18, 26), rgba(16, 18, 26), rgba(10, 11, 16), rgba(10, 11, 16));
+  {
+    const float gap = 12 * S, dot = std::max(1.f, 1.5f * S);
+    for (float y = gap; y < H; y += gap) {
+      float ey = std::abs(y / H - 0.5f) * 2;
+      for (float x = gap; x < W; x += gap) {
+        float e = std::max(std::abs(x / W - 0.5f) * 2, ey);
+        if (e < 0.72f) continue;
+        int a = static_cast<int>((e - 0.72f) / 0.28f * 16);
+        dl->AddRectFilled({x, y}, {x + dot, y + dot}, rgba(255, 255, 255, a));
+      }
+    }
   }
-  dl->AddRectFilledMultiColor({0, 0}, {W, H}, rgba(3, 4, 18, 140), rgba(3, 4, 18, 140), rgba(3, 4, 18, 235),
-                              rgba(3, 4, 18, 235));
-  dl->AddRectFilledMultiColor({0, 0}, {W, H * 0.5f}, rgba(look.c1, 95), rgba(look.c1, 95), rgba(look.c1, 0),
-                              rgba(look.c1, 0));
 
   // Header: logo, version, drop hint.
   float lx = 32 * S, ly = 16 * S, lh = 40 * S;
@@ -192,7 +209,7 @@ void App::draw_menu(double t) {
     lx += ww + 12 * S;
   }
   const float fu = f_ui_->FontSize * G, fsm = f_small_->FontSize * G;
-  text(dl, f_ui_, fu, {lx, ly + (lh - fu) / 2}, rgba(169, 181, 227), "v" OMNIPLAY_VERSION);
+  text(dl, f_ui_, fu, {lx, ly + (lh - fu) / 2}, rgba(160, 165, 178), "v" OMNIPLAY_VERSION);
   std::string update;
   {
     std::lock_guard lock(update_mu_);
@@ -205,7 +222,7 @@ void App::draw_menu(double t) {
     text(dl, f_ui_, fu, {ua.x + 12 * S, ly + (lh - fu) / 2}, rgba(10, 30, 20), update);
   } else if (!platform::kMobile && !touch_ && !tv_) {
     std::string hint = "ROM'u ya da klasörü pencereye sürükle bırak";
-    text(dl, f_ui_, fu, {W - 32 * S - text_w(f_ui_, fu, hint), ly + (lh - fu) / 2}, rgba(169, 181, 227), hint);
+    text(dl, f_ui_, fu, {W - 32 * S - text_w(f_ui_, fu, hint), ly + (lh - fu) / 2}, rgba(160, 165, 178), hint);
   }
 
   // Invisible full-screen window: mouse clicks on cards, rows and buttons.
@@ -226,9 +243,9 @@ void App::draw_menu(double t) {
     float sw = lh - 4 * S;
     ImVec2 sa{ba.x - 12 * S - sw, ba.y}, sb{ba.x - 12 * S, bb.y};  // settings (gear-less: three bars)
     dl->AddRectFilled(ba, bb, rgba(255, 255, 255), 6 * S);
-    text(dl, f_ui_, fu, {ba.x + 18 * S, (ba.y + bb.y - fu) / 2}, rgba(10, 18, 80), label);
-    dl->AddRectFilled(sa, sb, rgba(10, 15, 51, 230), 6 * S);
-    dl->AddRect(sa, sb, rgba(120, 150, 255, 120), 6 * S);
+    text(dl, f_ui_, fu, {ba.x + 18 * S, (ba.y + bb.y - fu) / 2}, rgba(18, 20, 28), label);
+    dl->AddRectFilled(sa, sb, rgba(14, 16, 22, 230), 6 * S);
+    dl->AddRect(sa, sb, rgba(255, 255, 255, 30), 6 * S);
     for (int i = -1; i <= 1; ++i) {
       float yy = (sa.y + sb.y) / 2 + i * 7 * S;
       dl->AddLine({sa.x + 10 * S, yy}, {sb.x - 10 * S, yy}, rgba(240, 244, 255), 2.5f * S);
@@ -266,19 +283,19 @@ void App::draw_menu(double t) {
   const float top = cy + ch + 22 * S, foot = 40 * S;
   const float det_w = std::max(300 * S, std::min(440 * S, W * 0.34f));
   ImVec2 la{32 * S, top}, lb{W - 32 * S - det_w - 16 * S, H - foot - 14 * S};
-  dl->AddRectFilled(la, lb, rgba(6, 9, 30, 218), 10 * S);
-  dl->AddRect(la, lb, rgba(120, 150, 255, 60), 10 * S);
+  dl->AddRectFilled(la, lb, rgba(20, 22, 30, 240), 10 * S);
+  dl->AddRect(la, lb, rgba(255, 255, 255, 20), 10 * S);
   std::string name = view_.sys.empty() ? look.full : std::string(system_by_code(view_.sys)->full);
-  text(dl, f_small_, fsm, {la.x + 18 * S, la.y + 14 * S}, rgba(169, 181, 227),
+  text(dl, f_small_, fsm, {la.x + 18 * S, la.y + 14 * S}, rgba(160, 165, 178),
        upper(name, view_.sys.empty()) + "  ·  " + std::to_string(list.size()));
   bool blink = static_cast<int>(t * 2) % 2;
   std::string q = query_.empty() ? "Aramak için yaz…" : "Ara: " + query_ + (blink ? "_" : " ");
   float qw = std::max(210 * S, text_w(f_ui_, fu, q) + 26 * S);
   ImVec2 qa{lb.x - 14 * S - qw, la.y + 8 * S}, qb{lb.x - 14 * S, la.y + 38 * S};
-  dl->AddRectFilled(qa, qb, rgba(10, 15, 51), 6 * S);
-  dl->AddRect(qa, qb, query_.empty() ? rgba(120, 150, 255, 70) : rgba(143, 208, 255, 200), 6 * S);
-  text(dl, f_ui_, fu, {qa.x + 12 * S, qa.y + (qb.y - qa.y - fu) / 2}, query_.empty() ? rgba(110, 120, 170) : rgba(240, 244, 255), q);
-  dl->AddLine({la.x, la.y + 46 * S}, {lb.x, la.y + 46 * S}, rgba(120, 150, 255, 60));
+  dl->AddRectFilled(qa, qb, rgba(14, 16, 22), 6 * S);
+  dl->AddRect(qa, qb, query_.empty() ? rgba(255, 255, 255, 24) : rgba(143, 208, 255, 200), 6 * S);
+  text(dl, f_ui_, fu, {qa.x + 12 * S, qa.y + (qb.y - qa.y - fu) / 2}, query_.empty() ? rgba(118, 123, 136) : rgba(240, 244, 255), q);
+  dl->AddLine({la.x, la.y + 46 * S}, {lb.x, la.y + 46 * S}, rgba(255, 255, 255, 20));
   if (platform::kMobile && hit("search", qa, qb)) {
     text_input_ = !text_input_;
     if (text_input_) SDL_StartTextInput(window_);
@@ -301,11 +318,10 @@ void App::draw_menu(double t) {
     ImVec2 ra{la.x + 1, rows_top + i * row_h}, rb{lb.x - 1, rows_top + (i + 1) * row_h};
     bool selected = idx == sel_;
     if (selected) {
-      ImU32 l = rgba(static_cast<int>(c1.r * 0.8f), static_cast<int>(c1.g * 0.8f), static_cast<int>(c1.b * 0.8f), 235);
-      dl->AddRectFilledMultiColor(ra, rb, l, rgba(12, 16, 48, 200), rgba(12, 16, 48, 200), l);
-      dl->AddRectFilled(ra, {ra.x + 4 * S, rb.y}, rgba(255, 255, 255));
+      dl->AddRectFilled(ra, rb, rgba(255, 255, 255, 18));
+      dl->AddRectFilled(ra, {ra.x + 4 * S, rb.y}, rgba(c1));
     } else if (i) {
-      dl->AddLine({ra.x + 14 * S, ra.y}, {rb.x - 14 * S, ra.y}, rgba(30, 38, 80));
+      dl->AddLine({ra.x + 14 * S, ra.y}, {rb.x - 14 * S, ra.y}, rgba(255, 255, 255, 12));
     }
     float cyr = (ra.y + rb.y) / 2;
     ImVec2 ta{ra.x + 16 * S, cyr - 10 * S}, tb{ra.x + 66 * S, cyr + 10 * S};
@@ -321,7 +337,7 @@ void App::draw_menu(double t) {
     std::string pt = fmt_playtime(it == store_.stats.end() ? 0 : it->second.secs);
     if (!pt.empty()) {
       float pw = text_w(f_ui_, fu, pt);
-      text(dl, f_ui_, fu, {right - pw, cyr - fu / 2}, selected ? rgba(235, 240, 255) : rgba(169, 181, 227), pt);
+      text(dl, f_ui_, fu, {right - pw, cyr - fu / 2}, selected ? rgba(235, 240, 255) : rgba(160, 165, 178), pt);
       right -= pw + 16 * S;
     }
     float tx = ra.x + 80 * S;
@@ -336,7 +352,7 @@ void App::draw_menu(double t) {
   if (n > visible) {
     float bar_h = std::max(24 * S, (lb.y - rows_top - 8 * S) * visible / n);
     float bar_y = rows_top + (lb.y - rows_top - 8 * S - bar_h) * scroll_ / std::max(1, n - visible);
-    dl->AddRectFilled({lb.x - 7 * S, bar_y}, {lb.x - 4 * S, bar_y + bar_h}, rgba(120, 140, 220), 2 * S);
+    dl->AddRectFilled({lb.x - 7 * S, bar_y}, {lb.x - 4 * S, bar_y + bar_h}, rgba(255, 255, 255, 60), 2 * S);
   }
   if (!n) {
     std::string msg = !query_.empty() ? "'" + query_ + "' ile eşleşen oyun yok (ESC aramayı temizler)"
@@ -348,7 +364,7 @@ void App::draw_menu(double t) {
                                                     : "Burada henüz oyun yok";
     msg = fit(f_ui_, fu, msg, lb.x - la.x - 40 * S);
     float mw = text_w(f_ui_, fu, msg);
-    text(dl, f_ui_, fu, {(la.x + lb.x - mw) / 2, (rows_top + lb.y) / 2 - fu / 2}, rgba(169, 181, 227), msg);
+    text(dl, f_ui_, fu, {(la.x + lb.x - mw) / 2, (rows_top + lb.y) / 2 - fu / 2}, rgba(160, 165, 178), msg);
   }
   draw_detail(lb.x + 16 * S, top, det_w, lb.y - top, n ? &list[sel_] : nullptr);
   ImGui::End();
@@ -358,8 +374,8 @@ void App::draw_menu(double t) {
 void App::draw_detail(float x, float y, float w, float h, const Game* g) {
   ImDrawList* dl = ImGui::GetBackgroundDrawList();
   const float S = ui_scale_, G = ImGui::GetIO().FontGlobalScale;
-  dl->AddRectFilled({x, y}, {x + w, y + h}, rgba(6, 9, 30, 218), 10 * S);
-  dl->AddRect({x, y}, {x + w, y + h}, rgba(120, 150, 255, 60), 10 * S);
+  dl->AddRectFilled({x, y}, {x + w, y + h}, rgba(20, 22, 30, 240), 10 * S);
+  dl->AddRect({x, y}, {x + w, y + h}, rgba(255, 255, 255, 20), 10 * S);
   if (!g) return;
   const SystemInfo* sys = system_by_code(g->system);
   Rgb c1 = sys ? sys->c1 : Rgb{79, 116, 255}, c2 = sys ? sys->c2 : Rgb{20, 28, 110};
@@ -404,25 +420,25 @@ void App::draw_detail(float x, float y, float w, float h, const Game* g) {
                                                       {"Boyut", size}};
   for (auto& [label, value] : rows) {
     if (yy + 28 * S > y + h - 66 * S) break;
-    text(dl, f_ui_, fu, {x + pad, yy}, rgba(169, 181, 227), label);
+    text(dl, f_ui_, fu, {x + pad, yy}, rgba(160, 165, 178), label);
     text(dl, f_ui_, fu, {x + w - pad - text_w(f_ui_, fu, value), yy}, rgba(240, 244, 255), value);
     yy += 28 * S;
-    dl->AddLine({x + pad, yy - 4 * S}, {x + w - pad, yy - 4 * S}, rgba(30, 38, 80));
+    dl->AddLine({x + pad, yy - 4 * S}, {x + w - pad, yy - 4 * S}, rgba(255, 255, 255, 12));
   }
   // OYNA + favourite buttons.
   ImVec2 pa{x + pad, y + h - pad - 46 * S}, pb{x + w - pad - 58 * S, y + h - pad};
   bool hov = ImGui::IsMouseHoveringRect(pa, pb);
-  dl->AddRectFilled(pa, pb, hov ? rgba(220, 230, 255) : rgba(255, 255, 255), 6 * S);
+  dl->AddRectFilled(pa, pb, hov ? rgba(226, 228, 234) : rgba(244, 245, 248), 6 * S);
   float ps_ = f_title_->FontSize * G * 0.8f, lw = text_w(f_title_, ps_, "OYNA"), tri = 14 * S;
   float sx = (pa.x + pb.x - (lw + tri + 10 * S)) / 2, mid = (pa.y + pb.y) / 2;
-  dl->AddTriangleFilled({sx, mid - 9 * S}, {sx + tri, mid}, {sx, mid + 9 * S}, rgba(10, 18, 80));
-  text(dl, f_title_, ps_, {sx + tri + 10 * S, mid - ps_ / 2}, rgba(10, 18, 80), "OYNA");
+  dl->AddTriangleFilled({sx, mid - 9 * S}, {sx + tri, mid}, {sx, mid + 9 * S}, rgba(18, 20, 28));
+  text(dl, f_title_, ps_, {sx + tri + 10 * S, mid - ps_ / 2}, rgba(18, 20, 28), "OYNA");
   ImGui::SetCursorScreenPos(pa);
   if (ImGui::InvisibleButton("play", {pb.x - pa.x, pb.y - pa.y})) start_game(g->path);
   bool fav = store_.is_favorite(g->path);
   ImVec2 fa{pb.x + 12 * S, pa.y}, fb{x + w - pad, pb.y};
-  dl->AddRect(fa, fb, fav ? rgba(255, 212, 90) : rgba(90, 110, 190), 6 * S, 0, 2 * S);
-  star(dl, {(fa.x + fb.x) / 2, (fa.y + fb.y) / 2}, 11 * S, fav ? rgba(255, 212, 90) : rgba(140, 155, 210));
+  dl->AddRect(fa, fb, fav ? rgba(255, 212, 90) : rgba(255, 255, 255, 40), 6 * S, 0, 2 * S);
+  star(dl, {(fa.x + fb.x) / 2, (fa.y + fb.y) / 2}, 11 * S, fav ? rgba(255, 212, 90) : rgba(150, 155, 168));
   ImGui::SetCursorScreenPos(fa);
   if (ImGui::InvisibleButton("fav", {fb.x - fa.x, fb.y - fa.y})) {
     store_.toggle_favorite(g->path);
@@ -434,8 +450,8 @@ void App::draw_hints(float y, float h, bool in_game) {
   ImDrawList* dl = ImGui::GetForegroundDrawList();
   const float S = ui_scale_, W = ImGui::GetIO().DisplaySize.x, fsm = f_small_->FontSize * ImGui::GetIO().FontGlobalScale,
               fu = f_ui_->FontSize * ImGui::GetIO().FontGlobalScale;
-  dl->AddRectFilled({0, y}, {W, y + h}, rgba(3, 4, 16));
-  dl->AddLine({0, y}, {W, y}, rgba(40, 50, 100));
+  dl->AddRectFilled({0, y}, {W, y + h}, rgba(10, 11, 16));
+  dl->AddLine({0, y}, {W, y}, rgba(255, 255, 255, 16));
   static const std::pair<const char*, const char*> desktop[] = {
       {"YÖN", "Oyun"}, {"← →  LB RB", "Sistem"}, {"ENTER  A", "Oyna"}, {"F2  Y", "Favori"},
       {"F3  START", "Ayarlar"}, {"F11", "Tam ekran"}, {"ESC", "Çıkış"}};
@@ -452,9 +468,9 @@ void App::draw_hints(float y, float h, bool in_game) {
   for (auto& [k, l] : menu) {
     float kw = text_w(f_small_, fsm, k);
     dl->AddRectFilled({x, mid - 11 * S}, {x + kw + 16 * S, mid + 11 * S}, rgba(255, 255, 255), 11 * S);
-    text(dl, f_small_, fsm, {x + 8 * S, mid - fsm / 2}, rgba(10, 18, 80), k);
+    text(dl, f_small_, fsm, {x + 8 * S, mid - fsm / 2}, rgba(18, 20, 28), k);
     x += kw + 24 * S;
-    text(dl, f_ui_, fu, {x, mid - fu / 2}, rgba(169, 181, 227), l);
+    text(dl, f_ui_, fu, {x, mid - fu / 2}, rgba(160, 165, 178), l);
     x += text_w(f_ui_, fu, l) + 22 * S;
   }
   (void)in_game;
@@ -855,7 +871,7 @@ void App::draw_toasts(double t) {
     float w = text_w(f_ui_, fu, it->text) + 36 * S;
     ImVec2 a{(d.x - w) / 2, y - fu - 16 * S}, b{(d.x + w) / 2, y};
     dl->AddRectFilled(a, b, rgba(255, 255, 255, 245), 6 * S);
-    text(dl, f_ui_, fu, {a.x + 18 * S, a.y + 8 * S}, rgba(10, 18, 80), it->text);
+    text(dl, f_ui_, fu, {a.x + 18 * S, a.y + 8 * S}, rgba(18, 20, 28), it->text);
     y = a.y - 8 * S;
   }
 }
@@ -867,7 +883,7 @@ void App::draw_welcome() {
   dl->AddRectFilled({0, 0}, d, rgba(2, 3, 14, 170));
   float w = std::min(640 * S, d.x - 40), h = 210 * S;
   ImVec2 a{(d.x - w) / 2, (d.y - h) / 2}, b{a.x + w, a.y + h};
-  dl->AddRectFilled(a, b, rgba(10, 15, 51, 250), 10 * S);
+  dl->AddRectFilled(a, b, rgba(14, 16, 22, 250), 10 * S);
   dl->AddRect(a, b, rgba(79, 116, 255), 10 * S, 0, 2 * S);
   static const char* desktop[] = {"Oyun klasörünü ya da bir oyunu pencereye sürükle bırak.",
                                   "← → ile sistem değiştir, ↑ ↓ ile oyun seç, ENTER ile oyna.",

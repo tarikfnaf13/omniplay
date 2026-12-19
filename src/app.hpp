@@ -142,8 +142,8 @@ class App {
   ImFont* f_small_ = nullptr;   // Chakra Petch SemiBold 15
   ImFont* f_title_ = nullptr;   // Russo One 26
   ImFont* f_big_ = nullptr;     // Russo One 56 (card codes, cover initials)
-  unsigned wallpaper_ = 0, logo_mark_ = 0, logo_word_ = 0;
-  int wall_w_ = 0, wall_h_ = 0, mark_w_ = 0, mark_h_ = 0, word_w_ = 0, word_h_ = 0;
+  unsigned logo_mark_ = 0, logo_word_ = 0;
+  int mark_w_ = 0, mark_h_ = 0, word_w_ = 0, word_h_ = 0;
   float fonts_scale_ = 0;
 
   // game state
