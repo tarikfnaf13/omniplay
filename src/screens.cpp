@@ -219,10 +219,41 @@ void App::start_system_download(const std::string& pack, const std::string& then
   toast("İlk PSP oyunu: PPSSPP'nin yazı tipi ve sistem dosyaları indiriliyor (10 MB)", 5);
 }
 
+void App::start_rpcs3_download(const std::string& then_open) {
+  if (download_ && !download_->done) {
+    toast("Başka bir indirme sürüyor", 2);
+    return;
+  }
+  if (download_ && download_->worker.joinable()) download_->worker.join();
+  download_ = std::make_unique<Download>();
+  download_->file = "__rpcs3__";
+  download_->then_open = then_open;
+  fs::path dest = data_dir_ / "tools" / "rpcs3";
+  Download* d = download_.get();
+  d->worker = std::thread([d, dest] {
+    fs::path exe;
+    d->ok = download_rpcs3(dest, exe, d->error, &d->progress);
+    if (d->ok) d->error = path_to_utf8(exe);  // carries the program path back to the main thread
+    d->done = true;
+  });
+  toast("İlk PS3 oyunu: PS3 emülatörü RPCS3 indiriliyor (35 MB, rpcs3.net)", 5);
+}
+
 void App::poll_download() {
   if (!download_ || !download_->done) return;
   if (download_->worker.joinable()) download_->worker.join();
   auto d = std::move(download_);
+  if (d->file == "__rpcs3__") {
+    if (!d->ok) {
+      toast("RPCS3 indirilemedi: " + d->error, 6);
+      return;
+    }
+    store_.settings.rpcs3_path = d->error;
+    store_.save();
+    toast("RPCS3 hazır", 2);
+    if (!d->then_open.empty()) start_game(d->then_open);
+    return;
+  }
   if (d->file.starts_with("__system__")) {
     if (!d->ok) {
       toast("Sistem dosyaları indirilemedi: " + d->error, 6);
@@ -356,7 +387,29 @@ bool App::start_rpcs3(const std::string& path) {
   fs::path exe = path_from_utf8(store_.settings.rpcs3_path);
   std::error_code ec;
   if (store_.settings.rpcs3_path.empty() || !fs::is_regular_file(exe, ec)) {
+#if defined(_WIN32) || defined(__linux__)
+    if (store_.settings.auto_download) {  // first PS3 game: install RPCS3 ourselves, then open the game
+      start_rpcs3_download(path);
+      return false;
+    }
+#endif
     toast("RPCS3 bulunamadı: Ayarlar > PS3 bölümünde rpcs3.exe yolunu gir (rpcs3.net)", 7);
+    return false;
+  }
+  // RPCS3 needs the PS3 system software, which only Sony may hand out: until it is installed, open RPCS3's
+  // own window so the player installs it there (File > Install Firmware) instead of failing silently.
+#if defined(_WIN32)
+  fs::path flash = exe.parent_path() / "dev_flash";
+#else
+  const char* cfg = SDL_getenv("XDG_CONFIG_HOME");
+  const char* home = SDL_getenv("HOME");
+  fs::path flash = (cfg ? path_from_utf8(cfg) : path_from_utf8(home ? home : ".") / ".config") / "rpcs3" / "dev_flash";
+#endif
+  if (!fs::exists(flash / "vsh" / "module" / "vsh.self", ec)) {
+    std::string exe_only = path_to_utf8(exe);
+    const char* gui[] = {exe_only.c_str(), nullptr};
+    if (SDL_Process* p = SDL_CreateProcess(gui, false)) SDL_DestroyProcess(p);
+    rpcs3_help_ = true;
     return false;
   }
   std::string exe_s = path_to_utf8(exe);

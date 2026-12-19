@@ -21,6 +21,12 @@ std::string buildbot_url(const std::string& core_file);
 bool download_system_files(const std::string& pack, const std::filesystem::path& system_dir, std::string& error,
                            std::atomic<float>* progress = nullptr);
 
+/** Installs the newest RPCS3 (PS3 emulator) build from its official GitHub releases into `dir`: the Windows
+    .7z is checked against its published SHA-256 and unpacked with the system's tar, Linux gets the AppImage.
+    `exe` receives the program to start. Not available on macOS / Android. */
+bool download_rpcs3(const std::filesystem::path& dir, std::filesystem::path& exe, std::string& error,
+                    std::atomic<float>* progress = nullptr);
+
 /** Downloads `<core_file>.zip` from the libretro buildbot and unpacks the core into `dir`. */
 bool download_core(const std::string& core_file, const std::filesystem::path& dir, std::string& error,
                    std::atomic<float>* progress = nullptr);

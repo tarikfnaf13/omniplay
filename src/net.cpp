@@ -1,7 +1,13 @@
 #include "net.hpp"
 
+#include <SDL3/SDL.h>
+#include <nlohmann/json.hpp>
+
+#include <algorithm>
+#include <cctype>
 #include <fstream>
 
+#include "sha256.hpp"
 #include "utf8.hpp"
 #include "zip.hpp"
 
@@ -156,6 +162,87 @@ bool download_system_files(const std::string& pack, const std::filesystem::path&
   std::vector<uint8_t> zip;
   if (!http_get("https://buildbot.libretro.com/assets/system/" + pack, zip, error, progress)) return false;
   return unzip_all(zip, system_dir, error);
+}
+
+bool download_rpcs3(const std::filesystem::path& dir, std::filesystem::path& exe, std::string& error,
+                    std::atomic<float>* progress) {
+  namespace fs = std::filesystem;
+#if defined(_WIN32)
+  const char* repo = "RPCS3/rpcs3-binaries-win";
+  const char* suffix = "_win64_msvc.7z";
+#elif defined(__linux__) && !defined(__ANDROID__)
+  const char* repo = "RPCS3/rpcs3-binaries-linux";
+  const char* suffix = "_linux64.AppImage";
+#else
+  (void)dir, (void)exe, (void)progress;
+  error = "Bu sistemde RPCS3'ü rpcs3.net'ten kendin kur";
+  return false;
+#endif
+#if defined(_WIN32) || (defined(__linux__) && !defined(__ANDROID__))
+  std::vector<uint8_t> body;
+  if (!http_get(std::string("https://api.github.com/repos/") + repo + "/releases/latest", body, error)) return false;
+  std::string url, sha_url, name;
+  try {
+    auto j = nlohmann::json::parse(body.begin(), body.end());
+    for (const auto& a : j.at("assets")) {
+      std::string n = a.at("name");
+      if (n.ends_with(suffix)) url = a.at("browser_download_url"), name = n;
+      if (n.ends_with(std::string(suffix) + ".sha256")) sha_url = a.at("browser_download_url");
+    }
+  } catch (const std::exception&) {
+    error = "RPCS3 sürüm bilgisi okunamadı";
+    return false;
+  }
+  if (url.empty()) {
+    error = "RPCS3 indirme dosyası bulunamadı";
+    return false;
+  }
+  std::vector<uint8_t> file, sha;
+  if (!http_get(url, file, error, progress)) return false;
+  if (!sha_url.empty()) {  // the release lists "<hex> *<file>"
+    if (!http_get(sha_url, sha, error)) return false;
+    std::string want(sha.begin(), sha.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(64, sha.size())));
+    for (char& c : want) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    if (want != sha256_hex(file.data(), file.size())) {
+      error = "RPCS3 dosyası doğrulanamadı (SHA-256 tutmadı)";
+      return false;
+    }
+  }
+  std::error_code ec;
+  fs::create_directories(dir, ec);
+  fs::path archive = dir / path_from_utf8(name);
+  {
+    std::ofstream f(archive, std::ios::binary | std::ios::trunc);
+    f.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+    if (!f) {
+      error = "RPCS3 kaydedilemedi";
+      return false;
+    }
+  }
+#if defined(_WIN32)
+  // Windows 10/11's own tar (libarchive) reads .7z, so no extra unpacker is needed.
+  std::string tar = path_to_utf8(fs::path(SDL_getenv("SystemRoot") ? SDL_getenv("SystemRoot") : "C:\\Windows") / "System32" / "tar.exe");
+  std::string arch = path_to_utf8(archive), out = path_to_utf8(dir);
+  const char* args[] = {tar.c_str(), "-xf", arch.c_str(), "-C", out.c_str(), nullptr};
+  SDL_Process* p = SDL_CreateProcess(args, false);
+  int code = -1;
+  if (p) {
+    SDL_WaitProcess(p, true, &code);
+    SDL_DestroyProcess(p);
+  }
+  fs::remove(archive, ec);
+  exe = dir / "rpcs3.exe";
+  if (code != 0 || !fs::is_regular_file(exe, ec)) {
+    error = "RPCS3 açılamadı (tar)";
+    return false;
+  }
+#else
+  fs::permissions(archive, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec |
+                               fs::perms::others_read | fs::perms::others_exec, ec);
+  exe = archive;
+#endif
+  return true;
+#endif
 }
 
 bool download_core(const std::string& core_file, const std::filesystem::path& dir, std::string& error,

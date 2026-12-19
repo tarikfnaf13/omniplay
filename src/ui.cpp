@@ -117,6 +117,7 @@ void App::draw_frame(double t) {
   }
   if (settings_open_ && !controller_open_ && !send_open_) draw_settings();
   if (send_open_) draw_send();
+  if (rpcs3_help_) draw_rpcs3_help();
   if (controller_open_) draw_controller();
   if (cheats_open_) draw_cheats();
   draw_download();
@@ -511,6 +512,34 @@ void App::open_send() {
   }
 }
 
+void App::draw_rpcs3_help() {
+  ImGuiIO& io = ImGui::GetIO();
+  const float S = ui_scale_;
+  ImGui::SetNextWindowPos({io.DisplaySize.x / 2, io.DisplaySize.y / 2}, ImGuiCond_Always, {0.5f, 0.5f});
+  ImGui::SetNextWindowSize({std::min(760 * S, io.DisplaySize.x - 40), 0});
+  ImGui::PushFont(f_ui_);
+  bool open = true;
+  ImGui::Begin("PS3 sistem yazılımı", &open, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove);
+  ImGui::PushFont(f_title_);
+  ImGui::TextUnformatted("Bir kez PS3 sistem yazılımını kur");
+  ImGui::PopFont();
+  ImGui::PushTextWrapPos(0);
+  ImGui::TextUnformatted("PS3 oyunlarını açan RPCS3, Sony'nin PS3 sistem yazılımına ihtiyaç duyar. Onu sadece Sony dağıtabildiği "
+                         "için OmniPlay indiremez; ama 2 dakikalık bir iş:");
+  ImGui::Spacing();
+  ImGui::TextUnformatted("1. playstation.com'da \"PS3 sistem yazılımı güncellemesi\" sayfasından PS3UPDAT.PUP dosyasını indir.");
+  ImGui::TextUnformatted("2. Az önce açılan RPCS3 penceresinde: File > Install Firmware > PS3UPDAT.PUP.");
+  ImGui::TextUnformatted("3. Kurulum bitince RPCS3'ü kapat ve oyunu OmniPlay'den yeniden aç.");
+  ImGui::PopTextWrapPos();
+  ImGui::Spacing();
+  if (ImGui::Button("Sony'nin sayfasını aç")) SDL_OpenURL("https://www.playstation.com/tr-tr/support/hardware/ps3/system-software/");
+  ImGui::SameLine();
+  if (ImGui::Button("Tamam")) open = false;
+  ImGui::End();
+  ImGui::PopFont();
+  if (!open) rpcs3_help_ = false;
+}
+
 void App::draw_send() {
   ImGuiIO& io = ImGui::GetIO();
   const float S = ui_scale_;
@@ -750,8 +779,9 @@ void App::draw_settings() {
     store_.settings.rpcs3_path = rpcs3_buf_;
     changed = true;
   }
-  ImGui::TextDisabled("PS3 oyunları RPCS3 ile açılır (rpcs3.net). RPCS3'ü ve PS3 sistem yazılımını bir kez kendin kur;\n"
-                      "oyun klasöründeki PS3_GAME\\USRDIR\\EBOOT.BIN ya da PS3 .iso kütüphanede görünür.");
+  ImGui::TextDisabled("PS3 oyunları RPCS3 ile açılır (rpcs3.net). Yolu boş bırakırsan ilk PS3 oyununda OmniPlay RPCS3'ü kendisi\n"
+                      "indirir; PS3 sistem yazılımını bir kez RPCS3'e sen kurarsın. Oyun klasöründeki PS3_GAME\\USRDIR\\EBOOT.BIN\n"
+                      "ya da PS3 .iso kütüphanede görünür.");
 
   ImGui::SeparatorText("GÜNCELLEME");
   changed |= ImGui::Checkbox("Açılışta yeni sürüm var mı bak", &store_.settings.check_updates);

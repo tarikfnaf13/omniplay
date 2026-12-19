@@ -1,7 +1,7 @@
 # OmniPlay Native — C++20 front end for libretro cores (SDL3 + OpenGL 3.3 / OpenGL ES 3.0 + Dear ImGui).
 # Windows: build.cmd (cmake --preset windows-release).  Android: android/ (Gradle builds this file with the NDK).
 cmake_minimum_required(VERSION 3.24)
-project(OmniPlayNative VERSION 1.2.0 LANGUAGES C CXX)
+project(OmniPlayNative VERSION 1.2.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -26,6 +26,7 @@ add_library(omniplay_core STATIC
   src/zip.cpp
   src/touch_pad.cpp
   src/send_server.cpp
+  src/sha256.cpp
 )
 target_include_directories(omniplay_core PUBLIC src third_party/libretro)
 target_link_libraries(omniplay_core PUBLIC SDL3::SDL3 nlohmann_json::nlohmann_json qrcodegen PRIVATE miniz)

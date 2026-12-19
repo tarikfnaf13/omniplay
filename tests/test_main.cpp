@@ -21,6 +21,7 @@
 #include "menu_model.hpp"
 #include "pixels.hpp"
 #include "retro_core.hpp"
+#include "sha256.hpp"
 #include "store.hpp"
 #include "systems.hpp"
 #include "touch_pad.hpp"
@@ -76,6 +77,17 @@ static void write(const fs::path& p, const std::vector<uint8_t>& data) {
   fs::create_directories(p.parent_path());
   std::ofstream(p, std::ios::binary).write(reinterpret_cast<const char*>(data.data()),
                                            static_cast<std::streamsize>(data.size()));
+}
+
+static void t_sha256() {
+  section("sha256");
+  auto h = [](const std::string& s) { return sha256_hex(reinterpret_cast<const uint8_t*>(s.data()), s.size()); };
+  check(h("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", "empty input");
+  check(h("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", "'abc' (FIPS 180-4 example)");
+  check(h("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq") ==
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+        "two-block message");
+  check(h(std::string(1000, 'a')).starts_with("41edece42d63e8d9bf515a9ba6932e1c"), "1000 bytes");
 }
 
 static void t_systems() {
@@ -629,6 +641,7 @@ int main(int, char**) {
   SDL_SetLogPriorities(SDL_LOG_PRIORITY_ERROR);
   fs::path tmp = fs::temp_directory_path() / ("omniplay-native-test-" + std::to_string(std::time(nullptr)));
   fs::create_directories(tmp);
+  t_sha256();
   t_systems();
   t_text();
   t_pixels();
