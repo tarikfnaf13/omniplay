@@ -41,6 +41,7 @@ Options parse_options(int argc, char** argv) {
     else if (a == "--fullscreen") o.fullscreen = true;
     else if (a == "--shader") o.shader = next();
     else if (a == "--touch") o.touch = true;
+    else if (a == "--pad") o.pad = true;
     else if (a == "--query") o.query = next();
     else if (a == "--size") {
       std::string s = next();
@@ -226,6 +227,7 @@ bool App::init() {
   }
   tv_ = SDL_IsTV() || opt_.screen == "tv";
   touch_ = (platform::kMobile && !tv_) || opt_.touch;
+  pad_active_ = opt_.pad;
   rescan();
   welcome_ = !store_.settings.welcome_seen && opt_.shot.empty();
   if (!opt_.view.empty()) {
@@ -806,8 +808,12 @@ void App::handle_event(const SDL_Event& e) {
           return;
         }
         // The TV remote stays usable as a pad, but a real controller is always player 1.
-        bool remote = name.find(" rc") != std::string::npos || name.find("remote") != std::string::npos;
-        if (remote) pads_.push_back(p);
+        bool remote = name.find(" rc") != std::string::npos || name.find("remote") != std::string::npos ||
+                      name.find("receiver") != std::string::npos;  // e.g. "mstar smart tv ir receiver"
+        if (remote) {
+          pads_.push_back(p);
+          remote_pads_.push_back(SDL_GetGamepadID(p));
+        }
         else pads_.insert(std::ranges::find_if(pads_, [](SDL_Gamepad* q) {
           std::string n = fold_tr(SDL_GetGamepadName(q) ? SDL_GetGamepadName(q) : "");
           return n.find(" rc") != std::string::npos || n.find("remote") != std::string::npos;
@@ -826,6 +832,7 @@ void App::handle_event(const SDL_Event& e) {
       }
       break;
     case SDL_EVENT_GAMEPAD_REMOVED:
+      std::erase(remote_pads_, e.gdevice.which);
       std::erase_if(pads_, [&](SDL_Gamepad* p) {
         if (SDL_GetGamepadID(p) != e.gdevice.which) return false;
         SDL_CloseGamepad(p);
@@ -843,7 +850,10 @@ void App::handle_event(const SDL_Event& e) {
   }
   bool key = e.type == SDL_EVENT_KEY_DOWN;
   bool pad = e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
-  if (pad) pad_active_ = true;  // a real controller is in use: hide the on-screen pad
+  // A real controller is in use: hide the on-screen pad and show controller hints. The TV remote, which also arrives as
+  // a gamepad, and the keyboard or mouse bring the other hints back.
+  if (pad) pad_active_ = std::ranges::find(remote_pads_, e.gbutton.which) == remote_pads_.end();
+  else if ((key && (!platform::kMobile || tv_)) || e.type == SDL_EVENT_MOUSE_BUTTON_DOWN) pad_active_ = false;
   if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) {
     bool down = e.type == SDL_EVENT_KEY_DOWN;
     if (e.key.key == SDLK_SELECT) ImGui::GetIO().AddKeyEvent(ImGuiKey_Space, down);  // TV remote OK presses the focused button

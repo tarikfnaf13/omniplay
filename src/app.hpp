@@ -38,6 +38,7 @@ struct Options {
   bool fullscreen = false;
   std::string shader;                // overrides the saved picture filter for this run
   bool touch = false;                // show the on-screen pad on a desktop (testing the phone layout)
+  bool pad = false;                  // show the controller hints (screenshots)
   std::string query;                 // search text, for screenshots of the search
 };
 
@@ -215,6 +216,7 @@ class App {
   SDL_Process* external_ = nullptr;  // PCSX2 running a PS2 game in its own window
 
   bool touch_ = false;               // on-screen pad (phones)
+  std::vector<SDL_JoystickID> remote_pads_;  // TV remotes that report themselves as gamepads (not players)
   bool pad_active_ = false;          // a controller button was pressed since the last touch
   uint16_t touch_mask_ = 0;          // buttons the fingers press right now (drawn highlighted)
   uint16_t tap_mask_ = 0;            // buttons hit by taps shorter than a frame
