@@ -27,6 +27,7 @@ add_library(omniplay_core STATIC
   src/touch_pad.cpp
   src/send_server.cpp
   src/sha256.cpp
+  src/discord.cpp
 )
 target_include_directories(omniplay_core PUBLIC src third_party/libretro)
 target_link_libraries(omniplay_core PUBLIC SDL3::SDL3 nlohmann_json::nlohmann_json qrcodegen PRIVATE miniz)

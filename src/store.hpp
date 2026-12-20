@@ -29,6 +29,7 @@ struct Settings {
   bool auto_download = true;         // fetch a missing core from the libretro buildbot
   bool auto_perf = true;             // PS2: GPU renderer when possible, lighter settings when a game runs slow
   bool check_updates = true;
+  bool discord = true;              // show the game on the Discord profile (Rich Presence)
   InputConfig input = default_input();
 };
 

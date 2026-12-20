@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "cheats.hpp"
+#include "discord.hpp"
 #include "gl.hpp"
 #include "input_map.hpp"
 #include "library.hpp"
@@ -92,6 +93,7 @@ class App {
   void start_download(const std::string& core_file, const std::string& then_open);
   void poll_download();
   void check_updates_async();
+  void update_presence();  // Discord Rich Presence: the running game, or browsing the library
   void install_update();
   void open_audio();
   void apply_rumble();
@@ -153,6 +155,8 @@ class App {
   double game_started_ = 0, frame_acc_ = 0;
   // Automatic performance: how long the core takes per frame, measured over a few seconds.
   std::string game_system_;
+  std::string game_title_;
+  std::unique_ptr<discord::Presence> presence_;  // null when off or on mobile
   double perf_run_time_ = 0, perf_window_ = 0;
   int perf_frames_ = 0, perf_level_ = 0;
   SDL_AudioStream* audio_ = nullptr;

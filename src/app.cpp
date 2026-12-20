@@ -251,6 +251,8 @@ bool App::init() {
   query_ = opt_.query;
   if (!opt_.open.empty()) start_game(opt_.open);
   if (store_.settings.check_updates && opt_.shot.empty()) check_updates_async();
+  if (!platform::kMobile && store_.settings.discord && opt_.shot.empty()) presence_ = std::make_unique<discord::Presence>();
+  update_presence();
   return true;
 }
 
@@ -465,9 +467,11 @@ bool App::start_game(const std::string& path) {
   in_game_ = true;
   paused_ = false;
   game_path_ = path;
+  game_title_ = g.title;
   game_started_ = now_;
   frame_acc_ = 0;
   game_system_ = g.system;
+  update_presence();
   perf_run_time_ = perf_window_ = 0;
   perf_frames_ = perf_level_ = 0;
   shown_serial_ = 0;
@@ -510,6 +514,22 @@ void App::stop_game() {
   in_game_ = paused_ = cheats_open_ = false;
   cheats_.clear();
   if (window_) SDL_SetWindowTitle(window_, "OmniPlay");
+  update_presence();
+}
+
+void App::update_presence() {
+  if (!presence_) return;
+  discord::Activity a;
+  if (in_game_) {
+    const SystemInfo* sys = system_by_code(game_system_);
+    a.details = game_title_;
+    a.state = sys ? sys->full : game_system_;
+    a.start = static_cast<int64_t>(std::time(nullptr));
+  } else {
+    a.details = "Oyun seçiyor";
+    a.state = std::to_string(library_.size()) + " oyunluk kütüphane";
+  }
+  presence_->set(a);
 }
 
 fs::path App::state_path() const {
