@@ -5,7 +5,7 @@
 ; Ships the program only: no cores (downloaded on first use), no BIOS, no games, no personal data.
 
 #ifndef AppVersion
-  #define AppVersion "1.2.3"
+  #define AppVersion "1.2.4"
 #endif
 #define AppName "OmniPlay"
 #define AppPublisher "tarikfnaf13"
