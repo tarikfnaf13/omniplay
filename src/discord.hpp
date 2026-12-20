@@ -10,7 +10,7 @@
 namespace discord {
 
 /** Discord application whose name ("OmniPlay") and "logo" art asset the profile shows. */
-inline constexpr const char* kAppId = "1582029951538962444";
+inline constexpr const char* kAppId = "1584015769727934536";
 
 struct Activity {
   std::string details;     // first line, e.g. the game title
