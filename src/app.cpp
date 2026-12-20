@@ -422,12 +422,15 @@ bool App::start_game(const std::string& path) {
       if (fold_tr(path_to_utf8(e.path().extension())) == ".bin" && bios.empty()) bios = path_to_utf8(e.path().filename());
     overrides = {{"pcsx2_renderer", "Software (SW)"}, {"pcsx2_bios", bios},
                  {"pcsx2_sw_renderer_threads", std::to_string(store_.settings.ps2_threads)}};
+    // The GPU renderer (PCSX2's OpenGL, wants OpenGL 4.3) is opt-in ("ps2_gpu"): it garbles some games, e.g. Captain
+    // Tsubasa (grey menus, black or flashing matches). Default is the software renderer.
+    const bool gpu = store_.settings.ps2_gpu && gl_major_ * 10 + gl_minor_ >= 43;
+    if (gpu) overrides["pcsx2_renderer"] = "OpenGL";
     if (store_.settings.auto_perf) {
-      // Weak CPUs (school PCs) stall on the software renderer: draw on the GPU when it can (PCSX2's OpenGL
-      // renderer wants OpenGL 4.3), and run VU1 on its own thread when there are cores to spare.
+      // Weak CPUs (school PCs) stall on the software renderer: give it more threads, and run VU1 on its own thread
+      // when there are cores to spare.
       const int cpus = SDL_GetNumLogicalCPUCores();
-      if (gl_major_ * 10 + gl_minor_ >= 43) overrides["pcsx2_renderer"] = "OpenGL";
-      else overrides["pcsx2_sw_renderer_threads"] = std::to_string(std::clamp(cpus - 2, 1, 8));
+      if (!gpu) overrides["pcsx2_sw_renderer_threads"] = std::to_string(std::clamp(cpus - 2, 1, 8));
       if (cpus >= 4) overrides["pcsx2_mtvu"] = "enabled";
       overrides["pcsx2_upscale_multiplier"] = "1x (Native)";
     }
