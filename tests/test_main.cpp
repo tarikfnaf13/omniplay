@@ -14,6 +14,8 @@
 #include <vector>
 
 #include "cheats.hpp"
+#include "discord.hpp"
+#include <nlohmann/json.hpp>
 #include "input_map.hpp"
 #include "library.hpp"
 #include "patch.hpp"
@@ -637,6 +639,35 @@ static void t_send(const fs::path& tmp) {
   check(!srv.running() && http(srv.port(), "GET /" + code + "/ HTTP/1.1\r\n\r\n").empty(), "server stops listening");
 }
 
+void t_discord() {
+  std::string f = discord::frame(1, "{}");
+  check(f.size() == 10 && f[0] == 1 && f[1] == 0 && f[4] == 2 && f.substr(8) == "{}", "discord frame header: opcode, length, payload");
+  auto hs = nlohmann::json::parse(discord::handshake_json("123"));
+  check(hs["v"] == 1 && hs["client_id"] == "123", "discord handshake");
+  discord::Activity a{"Captain Tsubasa", "PlayStation 2", 1700000000};
+  auto j = nlohmann::json::parse(discord::activity_json(&a, 42, 7));
+  check(j["cmd"] == "SET_ACTIVITY" && j["nonce"] == "7" && j["args"]["pid"] == 42, "discord activity command");
+  check(j["args"]["activity"]["details"] == "Captain Tsubasa" && j["args"]["activity"]["state"] == "PlayStation 2" &&
+            j["args"]["activity"]["timestamps"]["start"] == 1700000000 && j["args"]["activity"]["assets"]["large_image"] == "logo",
+        "discord activity fields");
+  auto c = nlohmann::json::parse(discord::activity_json(nullptr, 42, 8));
+  check(c["args"]["activity"].is_null(), "discord clear sends a null activity");
+  discord::Activity menu{"Oyun seçiyor", "", 0};
+  auto m = nlohmann::json::parse(discord::activity_json(&menu, 1, 9));
+  check(!m["args"]["activity"].contains("timestamps") && !m["args"]["activity"].contains("state"), "discord menu: no timer, no empty state");
+  if (std::getenv("OMNIPLAY_DISCORD_LIVE")) {  // talks to the running Discord client: shows the presence for 8 s
+    discord::Presence p;
+    p.set({"Captain Tsubasa (test)", "PlayStation 2", static_cast<int64_t>(std::time(nullptr))});
+    bool ok = false;
+    for (int i = 0; i < 40 && !ok; ++i) {
+      SDL_Delay(250);
+      ok = p.connected();
+    }
+    check(ok, "discord live: connected and activity delivered");
+    SDL_Delay(8000);
+  }
+}
+
 int main(int, char**) {
   SDL_SetLogPriorities(SDL_LOG_PRIORITY_ERROR);
   fs::path tmp = fs::temp_directory_path() / ("omniplay-native-test-" + std::to_string(std::time(nullptr)));
@@ -654,6 +685,7 @@ int main(int, char**) {
   t_touch();
   t_send(tmp);
   t_core(tmp);
+  t_discord();
   std::error_code ec;
   fs::remove_all(tmp, ec);
   std::printf("OmniPlay Native: %d passed, %d failed\n", g_pass, g_fail);

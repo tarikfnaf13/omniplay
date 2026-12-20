@@ -799,6 +799,16 @@ void App::draw_settings() {
                       "indirir; PS3 sistem yazılımını bir kez RPCS3'e sen kurarsın. Oyun klasöründeki PS3_GAME\\USRDIR\\EBOOT.BIN\n"
                       "ya da PS3 .iso kütüphanede görünür.");
 
+  if (!platform::kMobile) {
+    ImGui::SeparatorText("DISCORD");
+    if (ImGui::Checkbox("Discord profilimde ne oynadığımı göster", &store_.settings.discord)) {
+      changed = true;
+      presence_.reset();
+      if (store_.settings.discord) presence_ = std::make_unique<discord::Presence>();
+      update_presence();
+    }
+  }
+
   ImGui::SeparatorText("GÜNCELLEME");
   changed |= ImGui::Checkbox("Açılışta yeni sürüm var mı bak", &store_.settings.check_updates);
   {
