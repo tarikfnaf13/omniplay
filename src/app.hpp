@@ -208,6 +208,9 @@ class App {
   std::thread update_worker_;
   std::mutex update_mu_;
   std::string update_version_, update_url_;
+  // 0 idle, 1 checking, 2 up to date, 3 update found, 4 could not check (network). F10 re-checks when nothing is known.
+  std::atomic<int> update_state_{0};
+  bool update_manual_ = false;  // the user pressed F10: tell them how the check ended
 
   SDL_Process* external_ = nullptr;  // PCSX2 running a PS2 game in its own window
 

@@ -270,7 +270,8 @@ void App::poll_download() {
     }
     // The installer replaces this program: start it and close.
     std::string setup = path_to_utf8(data_dir_ / "temp" / "OmniPlay-Setup.exe");
-    const char* args[] = {setup.c_str(), "/SILENT", "/RESTARTAPPLICATIONS", nullptr};
+    // /RELAUNCH=1: the installer starts OmniPlay again when it is done (silent installs skip the "launch" page).
+    const char* args[] = {setup.c_str(), "/SILENT", "/NORESTART", "/RELAUNCH=1", nullptr};
     if (SDL_Process* p = SDL_CreateProcess(args, false)) {
       SDL_DestroyProcess(p);
       quit_ = true;
@@ -307,24 +308,40 @@ void App::draw_download() {
 // ---------------------------------------------------------------- updates
 
 void App::check_updates_async() {
+  if (update_state_ == 1) return;
+  if (update_worker_.joinable()) update_worker_.join();  // a finished earlier check
+  update_state_ = 1;
   update_worker_ = std::thread([this] {
-    std::vector<uint8_t> body;
-    std::string err;
-    if (!http_get("https://api.github.com/repos/tarikfnaf13/omniplay/releases/latest", body, err)) return;
-    auto j = nlohmann::json::parse(body.begin(), body.end(), nullptr, false);
-    if (!j.is_object()) return;
+    // The connection to GitHub fails now and then (proxies, DPI tools): try three times before giving up.
+    nlohmann::json j;
+    for (int attempt = 0; attempt < 3 && !j.is_object(); ++attempt) {
+      if (attempt) SDL_Delay(1500);
+      std::vector<uint8_t> body;
+      std::string err;
+      if (http_get("https://api.github.com/repos/tarikfnaf13/omniplay/releases/latest", body, err))
+        j = nlohmann::json::parse(body.begin(), body.end(), nullptr, false);
+    }
+    if (!j.is_object()) {
+      update_state_ = 4;
+      return;
+    }
     std::string tag = j.value("tag_name", std::string{});
     // 0.x releases are the Python edition; the native edition starts at 1.0.
-    if (version_number(tag) < version_number("1.0.0") || version_number(tag) <= version_number(OMNIPLAY_VERSION)) return;
+    if (version_number(tag) < version_number("1.0.0") || version_number(tag) <= version_number(OMNIPLAY_VERSION)) {
+      update_state_ = 2;
+      return;
+    }
     for (const auto& a : j.value("assets", nlohmann::json::array())) {
       std::string name = a.value("name", std::string{});
       if (name.find("Setup") != std::string::npos && name.ends_with(".exe")) {
         std::lock_guard lock(update_mu_);
         update_version_ = tag[0] == 'v' || tag[0] == 'V' ? tag.substr(1) : tag;
         update_url_ = a.value("browser_download_url", std::string{});
+        update_state_ = 3;
         return;
       }
     }
+    update_state_ = 2;  // a newer tag without a Windows installer (yet)
   });
 }
 
@@ -334,8 +351,12 @@ void App::install_update() {
     std::lock_guard lock(update_mu_);
     url = update_url_;
   }
-  if (url.empty()) {
-    toast("Güncelleme yok", 1.5);
+  if (url.empty()) {  // nothing known yet (the startup check failed, or a release came out since): look now
+    if (update_state_ != 1) {
+      update_manual_ = true;
+      check_updates_async();
+    }
+    toast("Güncelleme aranıyor…", 2);
     return;
   }
   if (download_ && !download_->done) return;
