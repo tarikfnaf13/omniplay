@@ -1,11 +1,11 @@
-; OmniPlay (native C++ edition) installer, Inno Setup 6.
+﻿; OmniPlay (native C++ edition) installer, Inno Setup 6.
 ; Build: ISCC /DAppVersion=1.0.0 installer\OmniPlayNative.iss   (after build.cmd)
 ; Same AppId and folder as OmniPlay 0.x (Python): installing over it keeps settings, saves, states, cheats,
 ; BIOS files and downloaded cores, which stay next to the program in the same formats.
 ; Ships the program only: no cores (downloaded on first use), no BIOS, no games, no personal data.
 
 #ifndef AppVersion
-  #define AppVersion "1.2.1"
+  #define AppVersion "1.2.2"
 #endif
 #define AppName "OmniPlay"
 #define AppPublisher "tarikfnaf13"
