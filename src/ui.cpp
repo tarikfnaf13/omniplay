@@ -783,7 +783,10 @@ void App::draw_settings() {
   } else {
     changed |= ImGui::Checkbox("Otomatik performans", &store_.settings.auto_perf);
     ImGui::SameLine();
-    ImGui::TextDisabled("ekran kartında çizer; oyun yavaşlarsa ayarları kendisi hafifletir");
+    ImGui::TextDisabled("işlemci çizimini güçlendirir (iş parçacığı, VU1)");
+    changed |= ImGui::Checkbox("Ekran kartıyla çiz (GPU)", &store_.settings.ps2_gpu);
+    ImGui::SameLine();
+    ImGui::TextDisabled("daha hızlı, ama bazı oyunlarda görüntüyü bozar (gri menü, siyah ya da yanıp sönen ekran)");
     ImGui::SetNextItemWidth(200 * S);
     changed |= ImGui::SliderInt("Çizim iş parçacığı", &store_.settings.ps2_threads, 1, 8);
     ImGui::TextDisabled("PS2 BIOS: kendi BIOS dosyan system/pcsx2/bios içinde (Belgeler/PCSX2/bios'tan kopyalanır).");
