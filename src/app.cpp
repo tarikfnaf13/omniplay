@@ -942,6 +942,12 @@ int App::run() {
     bool overlay = settings_open_ || controller_open_ || cheats_open_ || send_open_ || (in_game_ && paused_);
     io.ConfigFlags = overlay ? (ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad) : 0;
     poll_download();
+    if (update_manual_ && update_state_ >= 2) {  // F10 asked for a check: say how it ended
+      update_manual_ = false;
+      if (update_state_ == 3) toast("Yeni sürüm " + update_version_ + " bulundu: indirmek için tekrar F10", 5);
+      else if (update_state_ == 2) toast(std::string("OmniPlay güncel (") + OMNIPLAY_VERSION + ")", 3);
+      else toast("Sürüm denetlenemedi: internet bağlantısını kontrol et", 4);
+    }
     if (int n = platform::take_imported()) {
       rescan();
       toast(std::to_string(n) + " oyun eklendi", 2.5);

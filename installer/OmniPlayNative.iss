@@ -71,3 +71,11 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\OmniPlay.exe"; WorkingDir: "{
 
 [Run]
 Filename: "{app}\OmniPlay.exe"; Description: "{cm:LaunchProgram,{#AppName}}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
+; In-app update (F10): the app passes /RELAUNCH=1, so a silent install starts OmniPlay again.
+Filename: "{app}\OmniPlay.exe"; WorkingDir: "{app}"; Flags: nowait; Check: RelaunchRequested
+
+[Code]
+function RelaunchRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;
