@@ -453,15 +453,17 @@ void App::draw_hints(float y, float h, bool in_game) {
   dl->AddRectFilled({0, y}, {W, y + h}, rgba(10, 11, 16));
   dl->AddLine({0, y}, {W, y}, rgba(255, 255, 255, 16));
   static const std::pair<const char*, const char*> desktop[] = {
-      {"YÖN", "Oyun"}, {"← →  LB RB", "Sistem"}, {"ENTER  A", "Oyna"}, {"F2  Y", "Favori"},
-      {"F3  START", "Ayarlar"}, {"F11", "Tam ekran"}, {"ESC", "Çıkış"}};
+      {"YÖN", "Oyun"}, {"← →", "Sistem"}, {"ENTER", "Oyna"}, {"F2", "Favori"},
+      {"F3", "Ayarlar"}, {"F11", "Tam ekran"}, {"ESC", "Çıkış"}};
+  static const std::pair<const char*, const char*> gamepad[] = {
+      {"D-PAD", "Oyun"}, {"LB  RB", "Sistem"}, {"A", "Oyna"}, {"Y", "Favori"}, {"B", "Aramayı temizle"}, {"START", "Ayarlar"}};
   static const std::pair<const char*, const char*> phone[] = {
       {"1×", "Seç"}, {"2×", "Oyna"}, {"< >", "Sistem"}, {"+", "Oyun ekle"}, {"GERİ", "Duraklat"}};
   static const std::pair<const char*, const char*> remote[] = {
       {"↑ ↓", "Oyun"}, {"← →", "Sistem"}, {"OK", "Oyna"}, {"GERİ", "Menü"}};
   bool small = (platform::kMobile || touch_) && !pad_active_;
   using Hints = std::span<const std::pair<const char*, const char*>>;
-  Hints menu = tv_ && !pad_active_ ? Hints(remote) : small ? Hints(phone) : Hints(desktop);
+  Hints menu = pad_active_ ? Hints(gamepad) : tv_ ? Hints(remote) : small ? Hints(phone) : Hints(desktop);
   float total = 0;
   for (auto& [k, l] : menu) total += text_w(f_small_, fsm, k) + 16 * S + 8 * S + text_w(f_ui_, fu, l) + 22 * S;
   float x = std::max(12 * S, (W - total) / 2), mid = y + h / 2;
