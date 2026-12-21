@@ -787,6 +787,9 @@ void App::draw_settings() {
     changed |= ImGui::Checkbox("Ekran kartıyla çiz (GPU)", &store_.settings.ps2_gpu);
     ImGui::SameLine();
     ImGui::TextDisabled("daha hızlı, ama bazı oyunlarda görüntüyü bozar (gri menü, siyah ya da yanıp sönen ekran)");
+    changed |= ImGui::Checkbox("Hile dosyalarını kullan (.pnach)", &store_.settings.ps2_cheats);
+    ImGui::SameLine();
+    ImGui::TextDisabled("system/pcsx2/cheats klasöründeki <CRC>.pnach dosyaları; oyunu yeniden açınca etkili olur");
     ImGui::SetNextItemWidth(200 * S);
     changed |= ImGui::SliderInt("Çizim iş parçacığı", &store_.settings.ps2_threads, 1, 8);
     ImGui::TextDisabled("PS2 BIOS: kendi BIOS dosyan system/pcsx2/bios içinde (Belgeler/PCSX2/bios'tan kopyalanır).");
