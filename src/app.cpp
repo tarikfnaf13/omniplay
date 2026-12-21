@@ -426,6 +426,8 @@ bool App::start_game(const std::string& path) {
     // Tsubasa (grey menus, black or flashing matches). Default is the software renderer.
     const bool gpu = store_.settings.ps2_gpu && gl_major_ * 10 + gl_minor_ >= 43;
     if (gpu) overrides["pcsx2_renderer"] = "OpenGL";
+    // .pnach cheat files (system/pcsx2/cheats/<CRC>.pnach) are only read when the user turns this on.
+    if (store_.settings.ps2_cheats) overrides["pcsx2_enable_cheats"] = "enabled";
     if (store_.settings.auto_perf) {
       // Weak CPUs (school PCs) stall on the software renderer: give it more threads, and run VU1 on its own thread
       // when there are cores to spare.

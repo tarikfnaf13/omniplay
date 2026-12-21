@@ -29,6 +29,7 @@ struct Settings {
   bool auto_download = true;         // fetch a missing core from the libretro buildbot
   bool auto_perf = true;             // PS2: lighter settings (threads, VU1 thread) when the machine allows
   bool ps2_gpu = false;              // PS2: draw on the GPU (OpenGL). Faster, but garbles some games (Captain Tsubasa), so off by default
+  bool ps2_cheats = false;           // PS2: read .pnach cheat files from system/pcsx2/cheats (off by default)
   bool check_updates = true;
   bool discord = true;              // show the game on the Discord profile (Rich Presence)
   InputConfig input = default_input();

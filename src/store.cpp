@@ -67,6 +67,7 @@ void Store::load() {
   get(s, "auto_download", settings.auto_download);
   get(s, "auto_perf", settings.auto_perf);
   get(s, "ps2_gpu", settings.ps2_gpu);
+  get(s, "ps2_cheats", settings.ps2_cheats);
   get(s, "check_updates", settings.check_updates);
   get(s, "discord", settings.discord);
   if (auto in = s.find("input"); in != s.end() && in->is_object()) {
@@ -111,7 +112,7 @@ void Store::save() const {
             {"fullscreen", settings.fullscreen}, {"vsync", settings.vsync}, {"welcome_seen", settings.welcome_seen},
             {"aspect", settings.aspect}, {"audio_device", settings.audio_device}, {"ps2_mode", settings.ps2_mode},
             {"pcsx2_path", settings.pcsx2_path}, {"rpcs3_path", settings.rpcs3_path}, {"ps2_threads", settings.ps2_threads},
-            {"auto_download", settings.auto_download}, {"auto_perf", settings.auto_perf}, {"ps2_gpu", settings.ps2_gpu},
+            {"auto_download", settings.auto_download}, {"auto_perf", settings.auto_perf}, {"ps2_gpu", settings.ps2_gpu}, {"ps2_cheats", settings.ps2_cheats},
             {"check_updates", settings.check_updates}, {"discord", settings.discord}};
   json players = json::array();
   for (const auto& p : settings.input.players) {
