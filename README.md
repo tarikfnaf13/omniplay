@@ -10,7 +10,7 @@ aynı kod **Windows, Linux, macOS, Android ve Android TV**'de çalışır.
 Since 1.0 it is written in C++20 (SDL3, OpenGL / OpenGL ES, Dear ImGui) and the same code runs on Windows, Linux, macOS, Android and Android TV.
 
 **Konsollar:** NES · SNES · Game Boy / Color / Advance · **Nintendo DS** · **Nintendo 3DS** · Mega Drive · Master System ·
-Game Gear · PC Engine · PS1 · PS2 · **PSP** · **PS3** (PS3 oyunları RPCS3 ile açılır; diğerleri OmniPlay'in içinde).
+Game Gear · PC Engine · PS1 · PS2 · **PSP** · **PS3** · **Nintendo 64** · **GameCube** · **Wii** · **Dreamcast** · **Saturn** · Sega CD · 32X · Atari 2600 / 7800 / Lynx / Jaguar · Neo Geo · Neo Geo Pocket · WonderSwan · Virtual Boy · 3DO · MSX · ColecoVision · Vectrex · MS-DOS (PS3, Wii U, Xbox ve Xbox 360 kendi emülatörlerinde açılır: RPCS3, Cemu, xemu, Xenia; diğerleri OmniPlay'in içinde).
 PSP, 3DS ve PS2 ekran kartıyla çizilir (libretro donanım çizimi); DS'nin alt ekranına fareyle ya da parmakla dokunulur.
 
 **İndir:** [Releases](https://github.com/tarikfnaf13/omniplay/releases/latest) → `OmniPlay-Setup-<sürüm>.exe` ya da
