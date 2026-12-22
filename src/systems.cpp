@@ -25,6 +25,30 @@ constexpr std::array kSystems{
     SystemInfo{"PSP", "PlayStation Portable", "Sony · 2004", "ppsspp", {96, 110, 150}, {16, 20, 36}},
     // No libretro core exists for PS3: games open in RPCS3 (Ayarlar > PS3), like PS2 can with PCSX2.
     SystemInfo{"PS3", "PlayStation 3", "Sony · 2006", "rpcs3", {44, 62, 110}, {8, 12, 26}},
+    SystemInfo{"N64", "Nintendo 64", "Nintendo · 1996", "mupen64plus_next", {72, 170, 96}, {14, 44, 24}},
+    SystemInfo{"GC", "Nintendo GameCube", "Nintendo · 2001", "dolphin", {130, 100, 220}, {30, 20, 70}},
+    SystemInfo{"WII", "Nintendo Wii", "Nintendo · 2006", "dolphin", {120, 190, 230}, {16, 50, 74}},
+    // Like PS3: no libretro core, the game opens in the player's own emulator (Ayarlar > Dış emülatörler).
+    SystemInfo{"WIIU", "Nintendo Wii U", "Nintendo · 2012", "cemu", {64, 170, 220}, {8, 40, 70}},
+    SystemInfo{"DC", "Sega Dreamcast", "Sega · 1998", "flycast", {240, 130, 60}, {70, 30, 8}},
+    SystemInfo{"SAT", "Sega Saturn", "Sega · 1994", "mednafen_saturn", {90, 120, 190}, {16, 24, 56}},
+    SystemInfo{"SCD", "Sega CD / Mega-CD", "Sega · 1991", "genesis_plus_gx", {110, 130, 160}, {18, 24, 38}},
+    SystemInfo{"32X", "Sega 32X", "Sega · 1994", "picodrive", {200, 70, 90}, {50, 12, 24}},
+    SystemInfo{"A2600", "Atari 2600", "Atari · 1977", "stella", {220, 140, 70}, {64, 34, 10}},
+    SystemInfo{"A7800", "Atari 7800", "Atari · 1986", "prosystem", {200, 110, 90}, {56, 26, 18}},
+    SystemInfo{"LYNX", "Atari Lynx", "Atari · 1989", "handy", {230, 170, 70}, {70, 46, 10}},
+    SystemInfo{"JAG", "Atari Jaguar", "Atari · 1993", "virtualjaguar", {210, 80, 80}, {60, 16, 16}},
+    SystemInfo{"NEO", "Neo Geo", "SNK · 1990", "fbneo", {230, 190, 70}, {66, 52, 12}},
+    SystemInfo{"NGP", "Neo Geo Pocket", "SNK · 1998", "mednafen_ngp", {120, 200, 190}, {16, 56, 52}},
+    SystemInfo{"WS", "WonderSwan", "Bandai · 1999", "mednafen_wswan", {150, 150, 230}, {30, 30, 74}},
+    SystemInfo{"VB", "Virtual Boy", "Nintendo · 1995", "mednafen_vb", {230, 60, 60}, {64, 8, 8}},
+    SystemInfo{"3DO", "3DO", "Panasonic · 1993", "opera", {190, 190, 200}, {40, 40, 50}},
+    SystemInfo{"MSX", "MSX", "Microsoft · 1983", "bluemsx", {100, 170, 140}, {16, 50, 36}},
+    SystemInfo{"COL", "ColecoVision", "Coleco · 1982", "bluemsx", {230, 120, 110}, {66, 24, 20}},
+    SystemInfo{"VEC", "Vectrex", "GCE · 1982", "vecx", {170, 170, 120}, {44, 44, 22}},
+    SystemInfo{"DOS", "MS-DOS", "PC · 1981", "dosbox_pure", {110, 110, 120}, {22, 22, 28}},
+    SystemInfo{"XBOX", "Xbox", "Microsoft · 2001", "xemu", {110, 200, 90}, {20, 56, 16}},
+    SystemInfo{"X360", "Xbox 360", "Microsoft · 2005", "xenia", {120, 210, 110}, {18, 60, 20}},
 };
 
 struct ExtEntry {
@@ -42,6 +66,17 @@ constexpr std::array kExtensions{
     ExtEntry{".nds", "NDS"},
     ExtEntry{".3ds", "3DS"}, ExtEntry{".cci", "3DS"}, ExtEntry{".cxi", "3DS"}, ExtEntry{".3dsx", "3DS"},
     ExtEntry{".cso", "PSP"},
+    ExtEntry{".n64", "N64"}, ExtEntry{".z64", "N64"}, ExtEntry{".v64", "N64"},
+    ExtEntry{".gcm", "GC"}, ExtEntry{".rvz", "GC"}, ExtEntry{".gcz", "GC"},
+    ExtEntry{".wbfs", "WII"}, ExtEntry{".wad", "WII"},
+    ExtEntry{".wux", "WIIU"}, ExtEntry{".wud", "WIIU"}, ExtEntry{".wua", "WIIU"}, ExtEntry{".rpx", "WIIU"},
+    ExtEntry{".gdi", "DC"}, ExtEntry{".cdi", "DC"},
+    ExtEntry{".32x", "32X"},
+    ExtEntry{".a26", "A2600"}, ExtEntry{".a78", "A7800"}, ExtEntry{".lnx", "LYNX"}, ExtEntry{".j64", "JAG"}, ExtEntry{".jag", "JAG"},
+    ExtEntry{".neo", "NEO"}, ExtEntry{".ngp", "NGP"}, ExtEntry{".ngc", "NGP"},
+    ExtEntry{".ws", "WS"}, ExtEntry{".wsc", "WS"}, ExtEntry{".vb", "VB"},
+    ExtEntry{".mx1", "MSX"}, ExtEntry{".mx2", "MSX"}, ExtEntry{".col", "COL"}, ExtEntry{".vec", "VEC"},
+    ExtEntry{".dosz", "DOS"}, ExtEntry{".xiso", "XBOX"}, ExtEntry{".xex", "X360"},
     // .iso and .pbp are shared (PS2/PSP/PS3, PS1/PSP): library.cpp reads the file to pick the system.
 };
 
@@ -61,7 +96,9 @@ const SystemInfo* system_for_extension(std::string_view ext) {
   return it == kExtensions.end() ? nullptr : system_by_code(it->code);
 }
 
-bool is_external_system(const SystemInfo& sys) { return sys.code == "PS3"; }
+bool is_external_system(const SystemInfo& sys) {
+  return sys.code == "PS3" || sys.code == "WIIU" || sys.code == "XBOX" || sys.code == "X360";
+}
 
 std::string core_file_name(const SystemInfo& sys) {
 #if defined(_WIN32)
@@ -69,7 +106,7 @@ std::string core_file_name(const SystemInfo& sys) {
 #elif defined(__ANDROID__)
   // Phones run PCSX ReARMed for PS1 (fast on ARM) and Citra for 3DS (Azahar has no Android build on the
   // buildbot); the rest are the desktop cores built for Android.
-  std::string core = sys.core == "mednafen_psx" ? "pcsx_rearmed" : sys.core == "azahar" ? "citra" : std::string(sys.core);
+  std::string core = sys.core == "mednafen_psx" ? "pcsx_rearmed" : sys.core == "azahar" ? "citra" : sys.core == "mupen64plus_next" ? "mupen64plus_next_gles3" : std::string(sys.core);
   return "lib" + core + "_libretro_android.so";
 #elif defined(__APPLE__)
   return std::string(sys.core) + "_libretro.dylib";

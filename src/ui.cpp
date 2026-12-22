@@ -807,6 +807,18 @@ void App::draw_settings() {
                       "indirir; PS3 sistem yazılımını bir kez RPCS3'e sen kurarsın. Oyun klasöründeki PS3_GAME\\USRDIR\\EBOOT.BIN\n"
                       "ya da PS3 .iso kütüphanede görünür.");
 
+  ImGui::SeparatorText("DIŞ EMÜLATÖRLER");
+  ImGui::TextDisabled("Wii U, Xbox ve Xbox 360 oyunları kendi emülatöründe açılır; her biri kendi sistem dosyalarını ister.");
+  struct ExtRow { const char* id; const char* hint; std::string* value; char* buf; };
+  ExtRow rows[] = {{"##cemu", "Cemu.exe yolu (Wii U)", &store_.settings.cemu_path, cemu_buf_},
+                   {"##xemu", "xemu.exe yolu (Xbox)", &store_.settings.xemu_path, xemu_buf_},
+                   {"##xenia", "xenia.exe yolu (Xbox 360)", &store_.settings.xenia_path, xenia_buf_}};
+  for (auto& r : rows) {
+    if (!r.buf[0] && !r.value->empty()) SDL_strlcpy(r.buf, r.value->c_str(), 512);
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::InputTextWithHint(r.id, r.hint, r.buf, 512)) { *r.value = r.buf; changed = true; }
+  }
+
   if (!platform::kMobile) {
     ImGui::SeparatorText("DISCORD");
     if (ImGui::Checkbox("Discord profilimde ne oynadığımı göster", &store_.settings.discord)) {

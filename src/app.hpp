@@ -105,6 +105,7 @@ class App {
   int prepare_ps2_bios();
   bool start_ps2_external(const std::string& path);
   bool start_rpcs3(const std::string& path);
+  bool start_external(const SystemInfo& sys, const std::string& path);
   void start_system_download(const std::string& pack, const std::string& then_open);
   void start_rpcs3_download(const std::string& then_open);
   void draw_rpcs3_help();
@@ -174,6 +175,7 @@ class App {
   char cores_buf_[512] = {};
   char pcsx2_buf_[512] = {};
   char rpcs3_buf_[512] = {};
+  char cemu_buf_[512] = {}, xemu_buf_[512] = {}, xenia_buf_[512] = {};
   bool rpcs3_help_ = false;  // shows how to install the PS3 system software in RPCS3
 
   std::string pending_ips_;  // an .ips dropped just before its ROM

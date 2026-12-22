@@ -447,6 +447,40 @@ bool App::start_rpcs3(const std::string& path) {
   return true;
 }
 
+bool App::start_external(const SystemInfo& sys, const std::string& path) {
+  if constexpr (platform::kMobile) {
+    toast(std::string(sys.full) + " oyunları sadece bilgisayarda açılır", 5);
+    return false;
+  }
+  // Wii U -> Cemu, Xbox -> xemu, Xbox 360 -> Xenia. None of them can be installed for the player (each has its own firmware
+  // and keys), so the player points OmniPlay at the emulator once under Ayarlar > Dış emülatörler.
+  std::string* setting = sys.code == "WIIU" ? &store_.settings.cemu_path
+                       : sys.code == "XBOX" ? &store_.settings.xemu_path : &store_.settings.xenia_path;
+  const char* name = sys.code == "WIIU" ? "Cemu" : sys.code == "XBOX" ? "xemu" : "Xenia";
+  fs::path exe = path_from_utf8(*setting);
+  std::error_code ec;
+  if (setting->empty() || !fs::is_regular_file(exe, ec)) {
+    toast(std::string(name) + " bulunamadı: Ayarlar > Dış emülatörler bölümünde " + name + " yolunu gir", 7);
+    return false;
+  }
+  std::string exe_s = path_to_utf8(exe);
+  std::vector<const char*> args{exe_s.c_str()};
+  if (sys.code == "WIIU") { args.push_back("-g"); args.push_back(path.c_str()); args.push_back("-f"); }       // Cemu: -g game, -f fullscreen
+  else if (sys.code == "XBOX") { args.push_back("-dvd_path"); args.push_back(path.c_str()); }                 // xemu
+  else args.push_back(path.c_str());                                                                           // Xenia: game path
+  args.push_back(nullptr);
+  external_ = SDL_CreateProcess(args.data(), false);
+  if (!external_) {
+    toast(std::string(name) + " başlatılamadı: " + SDL_GetError(), 7);
+    return false;
+  }
+  store_.remember(path);
+  store_.save();
+  toast(std::string(sys.full) + " oyunu " + name + " ile açılıyor… kapatınca buraya dönersin", 6);
+  SDL_MinimizeWindow(window_);
+  return true;
+}
+
 bool App::start_ps2_external(const std::string& path) {
   fs::path exe = path_from_utf8(store_.settings.pcsx2_path);
   std::error_code ec;

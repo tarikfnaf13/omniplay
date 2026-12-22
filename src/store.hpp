@@ -24,6 +24,7 @@ struct Settings {
   std::string audio_device;          // empty = system default
   std::string ps2_mode = "icinde";   // icinde (PS2 core, software renderer) | pcsx2 (external emulator)
   std::string pcsx2_path;            // pcsx2-qt.exe for the external mode
+  std::string cemu_path, xemu_path, xenia_path;  // Wii U / Xbox / Xbox 360: opened in the player's own emulator
   std::string rpcs3_path;            // rpcs3.exe: PS3 games always open there (no libretro core)
   int ps2_threads = 2;               // software renderer threads (1..8)
   bool auto_download = true;         // fetch a missing core from the libretro buildbot
