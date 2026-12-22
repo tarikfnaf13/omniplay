@@ -24,6 +24,14 @@ int main(int argc, char** argv) {
     SDL_Log("%s", ok ? ("rpcs3 ready: " + op::path_to_utf8(exe)).c_str() : ("rpcs3 failed: " + err).c_str());
     return ok ? 0 : 1;
   }
+  // OmniPlayNative --download-emulator <WIIU|XBOX|X360> <folder>: install that console's emulator and exit (does not run it).
+  if (argc == 4 && std::string(argv[1]) == "--download-emulator") {
+    std::string err;
+    std::filesystem::path exe;
+    bool ok = op::download_emulator(argv[2], op::path_from_utf8(argv[3]), exe, err);
+    SDL_Log("%s", ok ? ("emulator ready: " + op::path_to_utf8(exe)).c_str() : ("emulator failed: " + err).c_str());
+    return ok ? 0 : 1;
+  }
   op::App app(op::parse_options(argc, argv));
   return app.run();
 }

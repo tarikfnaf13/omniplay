@@ -24,6 +24,10 @@ bool download_system_files(const std::string& pack, const std::filesystem::path&
 /** Installs the newest RPCS3 (PS3 emulator) build from its official GitHub releases into `dir`: the Windows
     .7z is checked against its published SHA-256 and unpacked with the system's tar, Linux gets the AppImage.
     `exe` receives the program to start. Not available on macOS / Android. */
+/** Installs the Wii U / Xbox / Xbox 360 emulator ("WIIU" -> Cemu, "XBOX" -> xemu, "X360" -> Xenia Canary) from its official GitHub release. */
+bool download_emulator(const std::string& system_code, const std::filesystem::path& dir, std::filesystem::path& exe,
+                       std::string& error, std::atomic<float>* progress = nullptr);
+
 bool download_rpcs3(const std::filesystem::path& dir, std::filesystem::path& exe, std::string& error,
                     std::atomic<float>* progress = nullptr);
 
