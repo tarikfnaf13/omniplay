@@ -1,4 +1,4 @@
-﻿# OmniPlay Native — C++20 front end for libretro cores (SDL3 + OpenGL 3.3 / OpenGL ES 3.0 + Dear ImGui).
+# OmniPlay Native — C++20 front end for libretro cores (SDL3 + OpenGL 3.3 / OpenGL ES 3.0 + Dear ImGui).
 # Windows: build.cmd (cmake --preset windows-release).  Android: android/ (Gradle builds this file with the NDK).
 cmake_minimum_required(VERSION 3.24)
 project(OmniPlayNative VERSION 1.2.5 LANGUAGES C CXX)
@@ -40,6 +40,13 @@ if(MSVC)
   target_compile_definitions(omniplay_core PUBLIC _CRT_SECURE_NO_WARNINGS)
 else()
   target_compile_options(omniplay_core PUBLIC -Wall -Wextra -Wno-unused-parameter)
+endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  # iOS, first milestone: the portable core library (library, systems, libretro host, settings) and SDL3 build for the iOS simulator.
+  # The app target follows when the front end has an iOS platform layer (see docs/IOS.md).
+  message(STATUS "iOS: building omniplay_core only")
+  return()
 endif()
 
 set(OMNIPLAY_APP_SOURCES
