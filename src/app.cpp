@@ -382,7 +382,7 @@ bool App::start_game(const std::string& path) {
   stop_game();
   if (g.system == "PS2" && store_.settings.ps2_mode == "pcsx2") return start_ps2_external(path);
   const SystemInfo* sys = system_by_code(g.system);
-  if (is_external_system(*sys)) return start_rpcs3(path);
+  if (is_external_system(*sys)) return sys->code == "PS3" ? start_rpcs3(path) : start_external(*sys, path);
   if (g.system == "PSP" && !fs::exists(data_dir_ / "system" / "PPSSPP" / "ppge_atlas.zim", ec)) {
     // PPSSPP needs its font / firmware pack (from the libretro buildbot) in system/PPSSPP.
     if constexpr (platform::kMobile) {

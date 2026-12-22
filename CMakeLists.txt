@@ -1,7 +1,7 @@
 ﻿# OmniPlay Native — C++20 front end for libretro cores (SDL3 + OpenGL 3.3 / OpenGL ES 3.0 + Dear ImGui).
 # Windows: build.cmd (cmake --preset windows-release).  Android: android/ (Gradle builds this file with the NDK).
 cmake_minimum_required(VERSION 3.24)
-project(OmniPlayNative VERSION 1.2.4 LANGUAGES C CXX)
+project(OmniPlayNative VERSION 1.2.5 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

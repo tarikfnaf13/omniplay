@@ -94,7 +94,7 @@ static void t_sha256() {
 
 static void t_systems() {
   section("systems");
-  check(all_systems().size() == 15, "15 systems");
+  check(all_systems().size() == 38, "38 systems");
   for (const auto& s : all_systems()) {
     check(system_by_code(s.code) == &s, std::string(s.code) + " found by code");
     check(!s.full.empty() && !s.maker.empty() && !s.core.empty(), std::string(s.code) + " has names and a core");
@@ -103,7 +103,7 @@ static void t_systems() {
   const char* cases[][2] = {{".nes", "NES"}, {".SFC", "SNES"}, {".smc", "SNES"}, {".gb", "GB"},  {".gbc", "GBC"},
                             {".gba", "GBA"}, {".Md", "MD"},    {".gen", "MD"},   {".sms", "SMS"}, {".gg", "GG"},
                             {".pce", "PCE"}, {".cue", "PS1"},  {".chd", "PS1"},  {".iso", "PS2"}, {".fds", "NES"},
-                            {".nds", "NDS"}, {".3DS", "3DS"},  {".cci", "3DS"},  {".cso", "PSP"}};
+                            {".nds", "NDS"}, {".3DS", "3DS"},  {".cci", "3DS"},  {".cso", "PSP"},{".z64", "N64"}, {".RVZ", "GC"}, {".wbfs", "WII"}, {".wux", "WIIU"}, {".gdi", "DC"}, {".32x", "32X"}, {".a26", "A2600"}, {".a78", "A7800"}, {".lnx", "LYNX"}, {".j64", "JAG"}, {".neo", "NEO"}, {".ngp", "NGP"}, {".wsc", "WS"}, {".vb", "VB"}, {".mx1", "MSX"}, {".col", "COL"}, {".vec", "VEC"}, {".dosz", "DOS"}, {".xiso", "XBOX"}, {".xex", "X360"}};
   for (auto& c : cases) {
     auto* s = system_for_extension(c[0]);
     check(s && s->code == c[1], std::string(c[0]) + " → " + c[1]);

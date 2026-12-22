@@ -151,6 +151,26 @@ const SystemInfo* system_for_file(const std::string& path, std::string* title) {
       if (pvd.compare(8, 8, "PSP GAME") == 0) sys = system_by_code("PSP");
       else if (pvd.compare(8, 9, "PS3VOLUME") == 0) sys = system_by_code("PS3");
     }
+    // GameCube / Wii discs are not ISO 9660: the console magic sits in the disc header. Xbox: "MICROSOFT*XBOX*MEDIA" at 0x10000.
+    std::string head = read_at(p, 0, 0x20);
+    if (head.size() == 0x20) {
+      auto be32 = [&](size_t o) {
+        return (uint32_t(uint8_t(head[o])) << 24) | (uint32_t(uint8_t(head[o + 1])) << 16) | (uint32_t(uint8_t(head[o + 2])) << 8) | uint8_t(head[o + 3]);
+      };
+      if (be32(0x1C) == 0xC2339F3Du) sys = system_by_code("GC");
+      else if (be32(0x18) == 0x5D1C9EA3u) sys = system_by_code("WII");
+    }
+    if (read_at(p, 0x10000, 20) == "MICROSOFT*XBOX*MEDIA") sys = system_by_code("XBOX");
+    if (read_at(p, 0, 8) == std::string("\x01ZZZZZ\x01", 7) ) sys = system_by_code("3DO");
+  } else if (ext == ".cue") {  // PS1 by default; Saturn and Sega CD name themselves in the first sector of the data track
+    std::string cue = read_at(p, 0, 4096);
+    size_t q1 = cue.find('"');
+    size_t q2 = q1 == std::string::npos ? q1 : cue.find('"', q1 + 1);
+    if (q2 != std::string::npos) {
+      std::string first = read_at(p.parent_path() / path_from_utf8(cue.substr(q1 + 1, q2 - q1 - 1)), 0, 0x40);
+      if (first.find("SEGA SEGASATURN") != std::string::npos) sys = system_by_code("SAT");
+      else if (first.find("SEGADISCSYSTEM") != std::string::npos || first.find("SEGA MEGA DRIVE") != std::string::npos) sys = system_by_code("SCD");
+    }
   } else if (ext == ".cso") {  // compressed PSP ISO; other programs use .cso for compiled shaders
     if (read_at(p, 0, 4) != "CISO") return nullptr;
   } else if (ext == ".pbp") {  // PSP package: PS1 classics carry CATEGORY "ME", PSP games anything else

@@ -63,6 +63,9 @@ void Store::load() {
   get(s, "ps2_mode", settings.ps2_mode);
   get(s, "pcsx2_path", settings.pcsx2_path);
   get(s, "rpcs3_path", settings.rpcs3_path);
+  get(s, "cemu_path", settings.cemu_path);
+  get(s, "xemu_path", settings.xemu_path);
+  get(s, "xenia_path", settings.xenia_path);
   get(s, "ps2_threads", settings.ps2_threads);
   get(s, "auto_download", settings.auto_download);
   get(s, "auto_perf", settings.auto_perf);
@@ -111,7 +114,7 @@ void Store::save() const {
             {"shader", settings.shader}, {"cores_dir", settings.cores_dir}, {"volume", settings.volume},
             {"fullscreen", settings.fullscreen}, {"vsync", settings.vsync}, {"welcome_seen", settings.welcome_seen},
             {"aspect", settings.aspect}, {"audio_device", settings.audio_device}, {"ps2_mode", settings.ps2_mode},
-            {"pcsx2_path", settings.pcsx2_path}, {"rpcs3_path", settings.rpcs3_path}, {"ps2_threads", settings.ps2_threads},
+            {"pcsx2_path", settings.pcsx2_path}, {"rpcs3_path", settings.rpcs3_path}, {"cemu_path", settings.cemu_path}, {"xemu_path", settings.xemu_path}, {"xenia_path", settings.xenia_path}, {"ps2_threads", settings.ps2_threads},
             {"auto_download", settings.auto_download}, {"auto_perf", settings.auto_perf}, {"ps2_gpu", settings.ps2_gpu}, {"ps2_cheats", settings.ps2_cheats},
             {"check_updates", settings.check_updates}, {"discord", settings.discord}};
   json players = json::array();
