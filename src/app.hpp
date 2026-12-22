@@ -108,6 +108,7 @@ class App {
   bool start_external(const SystemInfo& sys, const std::string& path);
   void start_system_download(const std::string& pack, const std::string& then_open);
   void start_rpcs3_download(const std::string& then_open);
+  void start_emulator_download(const std::string& system_code, const std::string& then_open);
   void draw_rpcs3_help();
   void setup_hw_render();
   void update_pointer();

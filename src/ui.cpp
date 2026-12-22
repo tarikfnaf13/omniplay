@@ -808,7 +808,9 @@ void App::draw_settings() {
                       "ya da PS3 .iso kütüphanede görünür.");
 
   ImGui::SeparatorText("DIŞ EMÜLATÖRLER");
-  ImGui::TextDisabled("Wii U, Xbox ve Xbox 360 oyunları kendi emülatöründe açılır; her biri kendi sistem dosyalarını ister.");
+  ImGui::TextDisabled("Wii U (Cemu), Xbox (xemu) ve Xbox 360 (Xenia) için çekirdek yok: OmniPlay emülatörü ilk oyunda kendisi indirir ve\n"
+                      "arkada açar. Yolu boş bırakırsan otomatik; kendi sürümünü kullanmak istersen buraya yaz. Sistem dosyaları\n"
+                      "(Xbox BIOS'u, Wii U anahtarları) telifli olduğu için bir kez sen eklersin.");
   struct ExtRow { const char* id; const char* hint; std::string* value; char* buf; };
   ExtRow rows[] = {{"##cemu", "Cemu.exe yolu (Wii U)", &store_.settings.cemu_path, cemu_buf_},
                    {"##xemu", "xemu.exe yolu (Xbox)", &store_.settings.xemu_path, xemu_buf_},

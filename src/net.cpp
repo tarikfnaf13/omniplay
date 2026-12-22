@@ -164,6 +164,59 @@ bool download_system_files(const std::string& pack, const std::filesystem::path&
   return unzip_all(zip, system_dir, error);
 }
 
+bool download_emulator(const std::string& system_code, const std::filesystem::path& dir, std::filesystem::path& exe,
+                       std::string& error, std::atomic<float>* progress) {
+  namespace fs = std::filesystem;
+#if defined(_WIN32)
+  struct Emu { const char* repo; const char* must_end; const char* must_not; const char* exe; const char* name; };
+  Emu e{};
+  if (system_code == "WIIU") e = {"cemu-project/Cemu", "-windows-x64.zip", "", "Cemu.exe", "Cemu"};
+  else if (system_code == "XBOX") e = {"xemu-project/xemu", "-windows-x86_64.zip", "dbg", "xemu.exe", "xemu"};
+  else if (system_code == "X360") e = {"xenia-canary/xenia-canary-releases", "windows_.zip", "", "xenia_canary.exe", "Xenia"};
+  else {
+    error = "Bu sistem için emülatör tanımlı değil";
+    return false;
+  }
+  std::vector<uint8_t> body;
+  if (!http_get(std::string("https://api.github.com/repos/") + e.repo + "/releases/latest", body, error)) return false;
+  std::string url;
+  try {
+    auto j = nlohmann::json::parse(body.begin(), body.end());
+    for (const auto& a : j.at("assets")) {
+      std::string n = a.at("name");
+      if (n.ends_with(e.must_end) && (!*e.must_not || n.find(e.must_not) == std::string::npos)) url = a.at("browser_download_url");
+    }
+  } catch (const std::exception&) {
+    error = std::string(e.name) + " sürüm bilgisi okunamadı";
+    return false;
+  }
+  if (url.empty()) {
+    error = std::string(e.name) + " indirme dosyası bulunamadı";
+    return false;
+  }
+  std::vector<uint8_t> zip;
+  if (!http_get(url, zip, error, progress)) return false;
+  std::error_code ec;
+  fs::create_directories(dir, ec);
+  if (!unzip_all(zip, dir, error)) return false;
+  exe.clear();
+  for (const auto& entry : fs::recursive_directory_iterator(dir, ec))
+    if (entry.is_regular_file(ec) && path_to_utf8(entry.path().filename()) == e.exe) {
+      exe = entry.path();
+      break;
+    }
+  if (exe.empty()) {
+    error = std::string(e.name) + " dosyası arşivde bulunamadı";
+    return false;
+  }
+  return true;
+#else
+  (void)system_code, (void)dir, (void)exe, (void)progress;
+  error = "Bu sistemde emülatörü kendin kur";
+  return false;
+#endif
+}
+
 bool download_rpcs3(const std::filesystem::path& dir, std::filesystem::path& exe, std::string& error,
                     std::atomic<float>* progress) {
   namespace fs = std::filesystem;

@@ -239,6 +239,27 @@ void App::start_rpcs3_download(const std::string& then_open) {
   toast("İlk PS3 oyunu: PS3 emülatörü RPCS3 indiriliyor (35 MB, rpcs3.net)", 5);
 }
 
+void App::start_emulator_download(const std::string& system_code, const std::string& then_open) {
+  if (download_ && !download_->done) {
+    toast("Başka bir indirme sürüyor", 2);
+    return;
+  }
+  if (download_ && download_->worker.joinable()) download_->worker.join();
+  download_ = std::make_unique<Download>();
+  download_->file = "__emu__" + system_code;
+  download_->then_open = then_open;
+  fs::path dest = data_dir_ / "tools" / ("emu-" + system_code);
+  Download* d = download_.get();
+  d->worker = std::thread([d, dest, system_code] {
+    fs::path exe;
+    d->ok = download_emulator(system_code, dest, exe, d->error, &d->progress);
+    if (d->ok) d->error = path_to_utf8(exe);
+    d->done = true;
+  });
+  const char* what = system_code == "WIIU" ? "Wii U emülatörü Cemu" : system_code == "XBOX" ? "Xbox emülatörü xemu" : "Xbox 360 emülatörü Xenia";
+  toast(std::string("İlk oyun: ") + what + " indiriliyor (resmî GitHub sürümü)", 5);
+}
+
 void App::poll_download() {
   if (!download_ || !download_->done) return;
   if (download_->worker.joinable()) download_->worker.join();
@@ -251,6 +272,18 @@ void App::poll_download() {
     store_.settings.rpcs3_path = d->error;
     store_.save();
     toast("RPCS3 hazır", 2);
+    if (!d->then_open.empty()) start_game(d->then_open);
+    return;
+  }
+  if (d->file.starts_with("__emu__")) {
+    std::string code = d->file.substr(7);
+    if (!d->ok) {
+      toast("Emülatör indirilemedi: " + d->error, 6);
+      return;
+    }
+    (code == "WIIU" ? store_.settings.cemu_path : code == "XBOX" ? store_.settings.xemu_path : store_.settings.xenia_path) = d->error;
+    store_.save();
+    toast("Emülatör hazır", 2);
     if (!d->then_open.empty()) start_game(d->then_open);
     return;
   }
@@ -460,6 +493,12 @@ bool App::start_external(const SystemInfo& sys, const std::string& path) {
   fs::path exe = path_from_utf8(*setting);
   std::error_code ec;
   if (setting->empty() || !fs::is_regular_file(exe, ec)) {
+#if defined(_WIN32)
+    if (store_.settings.auto_download) {  // first game of this console: OmniPlay installs the emulator itself, then opens the game
+      start_emulator_download(std::string(sys.code), path);
+      return false;
+    }
+#endif
     toast(std::string(name) + " bulunamadı: Ayarlar > Dış emülatörler bölümünde " + name + " yolunu gir", 7);
     return false;
   }
