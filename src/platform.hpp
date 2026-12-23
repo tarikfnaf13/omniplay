@@ -1,11 +1,22 @@
 // The few things that differ between the desktop and Android builds.
 #pragma once
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#define OP_IOS 1
+#endif
+#endif
+// OpenGL ES (phones and tablets) instead of desktop OpenGL.
+#if defined(__ANDROID__) || defined(OP_IOS)
+#define OP_GLES 1
+#endif
+
 namespace op::platform {
 
 /** True on phones/tablets: touch controls, the add-games button, no text box focus by default. */
 constexpr bool kMobile =
-#if defined(__ANDROID__)
+#if defined(__ANDROID__) || defined(OP_IOS)
     true;
 #else
     false;

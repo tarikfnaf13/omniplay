@@ -102,13 +102,20 @@ bool App::init() {
     return false;
   }
   base_dir_ = path_from_utf8(SDL_GetBasePath() ? SDL_GetBasePath() : "");
+#if defined(OP_IOS)
+  assets_dir_ = base_dir_ / "assets";  // iOS: assets are in the app bundle
+#else
   assets_dir_ = platform::kMobile ? fs::path("assets") : base_dir_ / "assets";  // Android: relative = inside the APK
+#endif
   std::error_code ec;
   if (!opt_.data_dir.empty()) {
     data_dir_ = opt_.data_dir;
 #if defined(__ANDROID__)
   } else if (const char* internal = SDL_GetAndroidInternalStoragePath()) {
     data_dir_ = path_from_utf8(internal);  // the app's files folder; MainActivity copies picked games into games/
+#elif defined(OP_IOS)
+  } else if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) {
+    data_dir_ = path_from_utf8(docs);  // visible in the Files app (file sharing): games go into Documents/games
 #endif
   } else if (fs::is_directory(base_dir_ / "saves", ec)) {
     // Installed layout (also OmniPlay 0.x): settings, saves, states, cheats, BIOS and cores live next to the program,
@@ -153,7 +160,9 @@ bool App::init() {
   }
   // The newest context the driver gives: GPU-rendering cores ask for OpenGL 3.3-4.6 (PSP, 3DS) or GLES 3.
   // OmniPlay itself only needs OpenGL 3.3 / GLES 2.0, so old GPUs (Mali-450 TV sticks) still start.
-#if defined(__ANDROID__)
+#if defined(OP_IOS)
+  static const int kVersions[][2] = {{3, 0}, {2, 0}};
+#elif defined(__ANDROID__)
   static const int kVersions[][2] = {{3, 2}, {3, 0}, {2, 0}};
 #elif defined(__APPLE__)
   static const int kVersions[][2] = {{4, 1}, {3, 3}};
@@ -345,6 +354,9 @@ fs::path App::find_core(const std::string& file) const {
   if (!store_.settings.cores_dir.empty()) dirs.push_back(path_from_utf8(store_.settings.cores_dir));
   if (const char* env = SDL_getenv("OMNIPLAY_CORES")) dirs.emplace_back(path_from_utf8(env));
   dirs.push_back(base_dir_ / "cores");
+#if defined(OP_IOS)
+  dirs.insert(dirs.begin(), base_dir_ / "Frameworks");  // iOS: the cores are bundled (signed) inside the app
+#endif
   dirs.push_back(data_dir_ / "cores");
   if (const char* local = SDL_getenv("LOCALAPPDATA"))  // OmniPlay (Python) installs its downloaded cores here
     dirs.push_back(path_from_utf8(local) / "Programs" / "OmniPlay" / "cores");

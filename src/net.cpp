@@ -1,4 +1,5 @@
 #include "net.hpp"
+#include "platform.hpp"
 
 #include <SDL3/SDL.h>
 #include <nlohmann/json.hpp>
@@ -81,12 +82,12 @@ bool http_get(const std::string& url, std::vector<uint8_t>& out, std::string& er
 
 }  // namespace op
 
-#elif defined(__ANDROID__)
+#elif defined(__ANDROID__) || defined(OP_IOS)
 
 namespace op {
 bool http_get(const std::string&, std::vector<uint8_t>& out, std::string& error, std::atomic<float>*) {
   out.clear();
-  error = "Bu platformda indirme yok";  // the Android app carries its cores
+  error = "Bu platformda indirme yok";  // the Android and iOS apps carry their cores
   return false;
 }
 }  // namespace op

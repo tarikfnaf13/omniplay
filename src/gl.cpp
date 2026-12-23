@@ -12,7 +12,7 @@ namespace {
 
 // GL entry points beyond OpenGL 1.1 (what opengl32.dll exports on Windows), loaded at run time.
 // OpenGL ES 2.0 (Android) exports them all directly.
-#if defined(__ANDROID__)
+#if defined(OP_GLES)
 #define GLFN(type, name, gl) auto name = &gl;
 #else
 #define GLFN(type, name, gl) type name;
@@ -55,7 +55,7 @@ GLFN(PFNGLCHECKFRAMEBUFFERSTATUSPROC, CheckFramebufferStatus, glCheckFramebuffer
 GLFN(PFNGLDELETEFRAMEBUFFERSPROC, DeleteFramebuffers, glDeleteFramebuffers)
 GLFN(PFNGLDELETERENDERBUFFERSPROC, DeleteRenderbuffers, glDeleteRenderbuffers)
 #undef GLFN
-#if !defined(__ANDROID__)
+#if !defined(OP_GLES)
 PFNGLBINDSAMPLERPROC BindSampler;  // GL 3.3: only reset after GPU-rendering cores
 // Desktop core profiles need a vertex array object; OpenGL ES 2.0 has none.
 PFNGLGENVERTEXARRAYSPROC GenVertexArrays;
@@ -72,7 +72,7 @@ bool load(F& fn, const char* name) {
 /** Shaders are written for desktop GLSL 3.30. OpenGL ES 2.0 (every Android device, including 32-bit TV sticks
     with a Mali-450) needs GLSL ES 1.00: attribute/varying, texture2D and gl_FragColor. */
 std::string for_this_gl(std::string src, bool vertex) {
-#if defined(__ANDROID__)
+#if defined(OP_GLES)
   src = std::regex_replace(src, std::regex(R"(#version 330 core)"),
                            "#version 100\n#ifdef GL_FRAGMENT_PRECISION_HIGH\nprecision highp float;\n#else\nprecision mediump float;\n#endif");
   src = std::regex_replace(src, std::regex(R"((^|\n)\s*in )"), vertex ? "$1attribute " : "$1varying ");
@@ -148,7 +148,7 @@ unsigned link(const std::string& frag, std::string& log) {
 }  // namespace
 
 bool load_functions() {
-#if defined(__ANDROID__)
+#if defined(OP_GLES)
   return true;
 #else
   return load(CreateShader, "glCreateShader") && load(ShaderSource, "glShaderSource") &&
@@ -174,7 +174,7 @@ bool load_functions() {
 }
 
 bool high_precision() {
-#if defined(__ANDROID__)
+#if defined(OP_GLES)
   // Mali-400/450 class GPUs have only 16-bit floats in fragment shaders: too coarse for the sharp and CRT maths.
   GLint range[2] = {0, 0}, precision = 0;
   glGetShaderPrecisionFormat(GL_FRAGMENT_SHADER, GL_HIGH_FLOAT, range, &precision);
@@ -226,7 +226,7 @@ void Shader::use(int src_w, int src_h, int out_w, int out_h, float time, const f
 GameTexture::~GameTexture() {
   if (tex_) glDeleteTextures(1, &tex_);
   if (vbo_) DeleteBuffers(1, &vbo_);
-#if !defined(__ANDROID__)
+#if !defined(OP_GLES)
   if (vao_) DeleteVertexArrays(1, &vao_);
 #endif
 }
@@ -237,7 +237,7 @@ void GameTexture::ensure_quad() {
   GenBuffers(1, &vbo_);
   BindBuffer(GL_ARRAY_BUFFER, vbo_);
   BufferData(GL_ARRAY_BUFFER, sizeof tri, tri, GL_STATIC_DRAW);
-#if !defined(__ANDROID__)
+#if !defined(OP_GLES)
   GenVertexArrays(1, &vao_);
   BindVertexArray(vao_);
   EnableVertexAttribArray(0);
@@ -270,7 +270,7 @@ void GameTexture::upload(const std::vector<uint8_t>& px, int w, int h, bool rgb5
   if (w != w_ || h != h_ || rgb565 != rgb565_) {
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-#if defined(__ANDROID__)
+#if defined(OP_GLES)
     const GLint internal = static_cast<GLint>(format);  // OpenGL ES 2.0: internal format must equal the data format
 #else
     const GLint internal = rgb565 ? GL_RGB565 : GL_RGBA8;
@@ -301,7 +301,7 @@ void GameTexture::draw(const Shader& sh, int x, int y, int w, int h, float time)
   const GLint filter = sh.nearest() ? GL_NEAREST : GL_LINEAR;
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
-#if defined(__ANDROID__)
+#if defined(OP_GLES)
   BindBuffer(GL_ARRAY_BUFFER, vbo_);
   EnableVertexAttribArray(0);
   VertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
@@ -324,7 +324,7 @@ bool Framebuffer::create(int w, int h, bool depth, bool stencil) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-#if defined(__ANDROID__)
+#if defined(OP_GLES)
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 #else
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -336,7 +336,7 @@ bool Framebuffer::create(int w, int h, bool depth, bool stencil) {
   if (depth || stencil) {
     GenRenderbuffers(1, &rb_);
     BindRenderbuffer(GL_RENDERBUFFER, rb_);
-#if defined(__ANDROID__)
+#if defined(OP_GLES)
     RenderbufferStorage(GL_RENDERBUFFER, stencil ? GL_DEPTH24_STENCIL8_OES : GL_DEPTH_COMPONENT16, w, h);
     FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, rb_);
     if (stencil) FramebufferRenderbuffer(GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_RENDERBUFFER, rb_);
@@ -379,7 +379,7 @@ void reset_state_after_core(int window_w, int window_h) {
   UseProgram(0);
   BindBuffer(GL_ARRAY_BUFFER, 0);
   glStencilMask(0xFFFFFFFF);
-#if !defined(__ANDROID__)
+#if !defined(OP_GLES)
   BindVertexArray(0);
   glDisable(GL_FRAMEBUFFER_SRGB);
   glDisable(GL_RASTERIZER_DISCARD);
@@ -412,7 +412,7 @@ unsigned make_texture(const uint8_t* rgba, int w, int h) {
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-#if defined(__ANDROID__)
+#if defined(OP_GLES)
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
 #else
   glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba);

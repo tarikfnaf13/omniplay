@@ -1,7 +1,11 @@
 // OpenGL 3.3 core (desktop) / OpenGL ES 2.0+ (Android, down to 32-bit TV sticks): the few entry points OmniPlay uses, the game texture and
 // the GLSL post-processing shaders (sharp pixels, smooth, CRT).
 #pragma once
-#if defined(__ANDROID__)
+#include "platform.hpp"
+#if defined(OP_IOS)
+#include <OpenGLES/ES2/gl.h>
+#include <OpenGLES/ES2/glext.h>
+#elif defined(__ANDROID__)
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>  // GL_DEPTH24_STENCIL8_OES for GPU-rendering cores
 #else
