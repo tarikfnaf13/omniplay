@@ -1,4 +1,5 @@
 #include "systems.hpp"
+#include "platform.hpp"
 
 #include <algorithm>
 #include <array>
@@ -103,6 +104,10 @@ bool is_external_system(const SystemInfo& sys) {
 std::string core_file_name(const SystemInfo& sys) {
 #if defined(_WIN32)
   return std::string(sys.core) + "_libretro.dll";
+#elif defined(OP_IOS)
+  // iPhones carry their cores inside the app: the iOS builds of the libretro cores, PCSX ReARMed for PS1.
+  std::string core = sys.core == "mednafen_psx" ? "pcsx_rearmed" : std::string(sys.core);
+  return core + "_libretro_ios.dylib";
 #elif defined(__ANDROID__)
   // Phones run PCSX ReARMed for PS1 (fast on ARM) and Citra for 3DS (Azahar has no Android build on the
   // buildbot); the rest are the desktop cores built for Android.

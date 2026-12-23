@@ -3,6 +3,10 @@ include(FetchContent)
 set(FETCHCONTENT_QUIET OFF)
 
 # SDL3: window, OpenGL context, audio, gamepads, touch — the same code runs on Windows, Linux and Android.
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+endif()
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
 set(SDL_TESTS OFF CACHE BOOL "" FORCE)
 set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)

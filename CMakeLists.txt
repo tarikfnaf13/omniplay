@@ -42,13 +42,6 @@ else()
   target_compile_options(omniplay_core PUBLIC -Wall -Wextra -Wno-unused-parameter)
 endif()
 
-if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
-  # iOS, first milestone: the portable core library (library, systems, libretro host, settings) and SDL3 build for the iOS simulator.
-  # The app target follows when the front end has an iOS platform layer (see docs/IOS.md).
-  message(STATUS "iOS: building omniplay_core only")
-  return()
-endif()
-
 set(OMNIPLAY_APP_SOURCES
   src/main.cpp
   src/app.cpp
@@ -60,6 +53,27 @@ set(OMNIPLAY_APP_SOURCES
   src/android_bridge.cpp
 )
 
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+  # iOS: one app bundle (OpenGL ES 2.0 path shared with Android). The libretro cores cannot be downloaded on iOS, they are bundled:
+  # put the iOS builds of the cores (tools/ios-cores.sh fetches them) in ios-cores/ and they are copied into <app>/Frameworks.
+  # Files appear in the Files app (UIFileSharingEnabled): games go into OmniPlay/games.
+  add_executable(OmniPlayNative MACOSX_BUNDLE ${OMNIPLAY_APP_SOURCES})
+  target_compile_definitions(imgui PUBLIC IMGUI_IMPL_OPENGL_ES2)
+  target_link_libraries(OmniPlayNative PRIVATE omniplay_core imgui stb
+    "-framework OpenGLES" "-framework UIKit" "-framework Foundation" "-framework QuartzCore")
+  set_target_properties(OmniPlayNative PROPERTIES OUTPUT_NAME OmniPlay
+    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_SOURCE_DIR}/ios/Info.plist.in
+    MACOSX_BUNDLE_BUNDLE_NAME OmniPlay MACOSX_BUNDLE_GUI_IDENTIFIER com.tarikfnaf13.omniplay
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION} MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+    XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2" XCODE_ATTRIBUTE_IPHONEOS_DEPLOYMENT_TARGET "15.0")
+  add_custom_command(TARGET OmniPlayNative POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/assets $<TARGET_BUNDLE_DIR:OmniPlayNative>/assets)
+  if(EXISTS ${CMAKE_SOURCE_DIR}/ios-cores)
+    add_custom_command(TARGET OmniPlayNative POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/ios-cores $<TARGET_BUNDLE_DIR:OmniPlayNative>/Frameworks)
+  endif()
+  return()
+endif()
 if(ANDROID)
   # Android: SDLActivity (Java) + MainActivity (Kotlin) load libomniplay.so and call its SDL_main.
   add_library(omniplay SHARED ${OMNIPLAY_APP_SOURCES})
