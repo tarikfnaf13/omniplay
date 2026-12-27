@@ -106,7 +106,9 @@ oynama süreleri, kayıtlar, hileler, BIOS ve indirilmiş çekirdekler aynen kal
 ## Android
 Aynı C++ kodu Android'de de çalışır: SDL3 + **OpenGL ES 2.0** (shader'lar açılışta GLSL ES 1.00'a çevrilir; 32 bit Mali-450 TV çubuklarında da çalışır),
 **Kotlin** `MainActivity` (SDL'nin Java katmanının üstünde) ve NDK. Çekirdekler APK'nın içindedir (internet gerekmez):
-FCEUmm, Snes9x, Gambatte, mGBA, Genesis Plus GX, Beetle PCE Fast, PCSX ReARMed (PS1).
+FCEUmm, Snes9x, Gambatte, mGBA, Genesis Plus GX, Beetle PCE Fast, PCSX ReARMed (PS1), melonDS DS, PPSSPP, Citra; 1.2.5 ile
+PicoDrive (32X), Stella, ProSystem, Handy, Beetle NGP / WonderSwan / VB, Opera (3DO), Gearcoleco, vecx; ARM'da Mupen64Plus-Next (N64),
+Virtual Jaguar, FBNeo, DOSBox Pure; 64 bit ARM'da Dolphin, Flycast ve Beetle Saturn. BIOS isteyen konsolların dosyası oyun gibi eklenir.
 
 | | |
 |---|---|
@@ -122,6 +124,7 @@ Derleme (Windows'ta WSL Ubuntu ile; Google sunucularına oradan erişiliyor):
 ```
 python androidetch-cores.py                      # çekirdekleri indirir (arm64-v8a + x86_64)
 wsl -u root -- bash android/wsl-build.sh release     # → android\OmniPlay-Native-release.apk
+bash android/win-build.sh release                    # aynısı, WSL olmadan (Git Bash, NDK r28c + JDK 17)
 ```
 İmza: `android\keystore.properties` (git'e girmez) OmniPlay Mobil'in anahtarını gösterir.
 Uygulama kimliği şimdilik `com.tarikfnaf13.omniplaynative`: OmniPlay Mobil'in (web) yanına ayrı kurulur.

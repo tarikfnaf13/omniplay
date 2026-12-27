@@ -28,6 +28,10 @@ const SystemInfo* system_by_code(std::string_view code);
 /** The system for a file extension such as ".sfc" (any case), or nullptr when unsupported. */
 const SystemInfo* system_for_extension(std::string_view ext);
 
+/** The exact name a core expects for a console system file (BIOS) the player owns, whatever the case of `name`
+    ("NEOGEO.ZIP" -> "neogeo.zip"); "" for any other file. */
+std::string_view system_file_name(std::string_view name);
+
 /** True for systems that open in another program instead of a libretro core (PS3 -> RPCS3, Wii U -> Cemu, Xbox -> xemu, Xbox 360 -> Xenia). */
 bool is_external_system(const SystemInfo& sys);
 

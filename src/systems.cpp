@@ -97,6 +97,19 @@ const SystemInfo* system_for_extension(std::string_view ext) {
   return it == kExtensions.end() ? nullptr : system_by_code(it->code);
 }
 
+std::string_view system_file_name(std::string_view name) {
+  static constexpr std::array<std::string_view, 18> kFiles{
+      "bios_CD_U.bin", "bios_CD_E.bin", "bios_CD_J.bin",                       // Sega CD
+      "sega_101.bin", "mpr-17933.bin", "neogeo.zip",                           // Saturn, Neo Geo
+      "panafz10.bin", "panafz1.bin", "goldstar.bin",                           // 3DO
+      "colecovision.rom", "lynxboot.img", "gba_bios.bin", "7800 BIOS (U).rom",  // ColecoVision, Lynx, GBA, Atari 7800
+      "scph1001.bin", "scph5500.bin", "scph5501.bin", "scph5502.bin", "scph7001.bin"};  // PS1
+  auto same = [](char a, char b) { return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); };
+  for (std::string_view f : kFiles)
+    if (std::ranges::equal(f, name, same)) return f;
+  return {};
+}
+
 bool is_external_system(const SystemInfo& sys) {
   return sys.code == "PS3" || sys.code == "WIIU" || sys.code == "XBOX" || sys.code == "X360";
 }
@@ -111,7 +124,8 @@ std::string core_file_name(const SystemInfo& sys) {
 #elif defined(__ANDROID__)
   // Phones run PCSX ReARMed for PS1 (fast on ARM) and Citra for 3DS (Azahar has no Android build on the
   // buildbot); the rest are the desktop cores built for Android.
-  std::string core = sys.core == "mednafen_psx" ? "pcsx_rearmed" : sys.core == "azahar" ? "citra" : sys.core == "mupen64plus_next" ? "mupen64plus_next_gles3" : std::string(sys.core);
+  std::string core = sys.core == "mednafen_psx" ? "pcsx_rearmed" : sys.core == "azahar" ? "citra" : sys.core == "mupen64plus_next" ? "mupen64plus_next_gles3" :
+                     sys.code == "COL" ? "gearcoleco" : std::string(sys.core);  // blueMSX wants a folder of machine files
   return "lib" + core + "_libretro_android.so";
 #elif defined(__APPLE__)
   return std::string(sys.core) + "_libretro.dylib";

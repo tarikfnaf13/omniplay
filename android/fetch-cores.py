@@ -12,6 +12,13 @@ ABIS = ["arm64-v8a", "armeabi-v7a", "x86_64"]
 # (Citra) exists for 64-bit ARM only and needs OpenGL ES 3.2.
 CORES = {c: ABIS for c in ["fceumm", "snes9x", "gambatte", "mgba", "genesis_plus_gx", "mednafen_pce_fast", "pcsx_rearmed",
                            "melondsds"]}
+# The consoles added in OmniPlay 1.2.5. The heavy ones (GameCube / Wii, Dreamcast, Saturn) are 64-bit ARM only: 32-bit TV
+# sticks are far too slow for them, and it keeps the APK small.
+ARM = ["arm64-v8a", "armeabi-v7a"]
+CORES.update({c: ABIS for c in ["picodrive", "stella", "prosystem", "handy", "mednafen_ngp", "mednafen_wswan", "mednafen_vb",
+                                "opera", "gearcoleco", "vecx"]})
+CORES.update({c: ARM for c in ["mupen64plus_next_gles3", "virtualjaguar", "fbneo", "dosbox_pure"]})
+CORES.update({c: ["arm64-v8a"] for c in ["dolphin", "flycast", "mednafen_saturn"]})
 CORES["ppsspp"] = ["arm64-v8a", "armeabi-v7a"]
 CORES["citra"] = ["arm64-v8a"]
 # PPSSPP's font / firmware pack, unpacked by the app into its system folder on the first PSP game.

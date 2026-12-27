@@ -49,7 +49,8 @@ small{display:block;color:#a9b5e3;margin-top:22px}
 <p>Oyun dosyalarını seç; televizyondaki / bilgisayardaki OmniPlay kütüphanesine eklenir.</p>
 <label id="drop">Dosya seç ya da buraya bırak<input id="pick" type="file" multiple></label>
 <div id="list"></div>
-<small>NES, SNES, Game Boy / Color / Advance, Mega Drive, Master System, Game Gear, PC Engine, PS1 (.cue + .bin, .chd, .pbp), PS2 (.iso).
+<small>NES, SNES, Game Boy / Color / Advance, Mega Drive, Master System, Game Gear, PC Engine, PS1 (.cue + .bin, .chd, .pbp), N64, Atari, Neo Geo Pocket, WonderSwan ve diğerleri.
+BIOS isteyen konsollar için kendi BIOS dosyanı da buradan gönderebilirsin (ör. neogeo.zip, bios_CD_U.bin).
 OmniPlay oyun içermez; yalnızca sahip olduğun oyunların yedeklerini gönder.</small>
 </main><script>
 const list=document.getElementById('list'),drop=document.getElementById('drop');let queue=Promise.resolve();
@@ -105,6 +106,7 @@ std::string SendServer::safe_game_name(std::string_view raw) {
   while (!clean.empty() && (clean.front() == '.' || clean.front() == ' ')) clean.erase(clean.begin());
   while (!clean.empty() && (clean.back() == '.' || clean.back() == ' ')) clean.pop_back();
   if (clean.empty() || clean.size() > 200) return "";
+  if (!system_file_name(clean).empty()) return clean;  // the player's own BIOS: the app moves it to its system folder
   std::string ext = fold_tr(path_to_utf8(path_from_utf8(clean).extension()));
   // Game files, plus what travels with them: PS1 tracks (.bin) and translation patches (.ips).
   if (!system_for_extension(ext) && ext != ".bin" && ext != ".ips") return "";

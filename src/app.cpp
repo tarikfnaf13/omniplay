@@ -303,9 +303,43 @@ void App::load_shader() {
 }
 
 void App::rescan() {
+  // BIOS files sent from a phone or picked in the file picker arrive with the games: put them where the cores look.
+  std::error_code ec;
+  std::vector<fs::path> bios;
+  for (const auto& e : fs::directory_iterator(data_dir_ / "games", ec))
+    if (!system_file_name(path_to_utf8(e.path().filename())).empty()) bios.push_back(e.path());
+  for (const auto& p : bios) {
+    std::string name(system_file_name(path_to_utf8(p.filename())));
+    fs::create_directories(data_dir_ / "system", ec);
+    fs::rename(p, data_dir_ / "system" / name, ec);
+    toast(ec ? "BIOS taşınamadı: " + name : "BIOS eklendi: " + name, 4);
+  }
   library_ = scan_library(store_.settings.library_dirs);
   auto views = carousel_views(library_);
   carousel_pos_ = static_cast<float>(view_index(views, view_));
+}
+
+void App::delete_game(const std::string& path) {
+  const fs::path file = path_from_utf8(path), dir = data_dir_ / "games";
+  delete_asked_.clear();
+  if (file.parent_path() != dir) return;
+  std::vector<fs::path> files;
+  if (fold_tr(path_to_utf8(file.extension())) == ".cue") {
+    std::ifstream cue(file);
+    for (std::string line; std::getline(cue, line);) {  // FILE "track 1.bin" BINARY
+      auto a = line.find('"'), b = line.rfind('"');
+      if (line.find("FILE") != std::string::npos && a != std::string::npos && b > a)
+        files.push_back(dir / path_from_utf8(line.substr(a + 1, b - a - 1)).filename());
+    }
+  }
+  files.push_back(file);
+  std::error_code ec;
+  for (const auto& f : files) fs::remove(f, ec);
+  std::erase(store_.settings.recent, path);
+  store_.save();
+  rescan();
+  sel_ = 0;
+  toast(ec ? "Silinemedi" : "Oyun silindi", 2.5);
 }
 
 std::vector<Game> App::games() const { return visible_games(library_, store_, view_, query_); }
@@ -392,6 +426,13 @@ bool App::start_game(const std::string& path) {
     return false;
   }
   stop_game();
+  if constexpr (platform::kMobile) {  // no core for these runs on a phone, and nothing can be fetched for them
+    const SystemInfo* s = system_by_code(g.system);
+    if (g.system == "PS2" || is_external_system(*s) || find_core(core_file_name(*s)).empty()) {
+      toast(std::string(s->full) + " bu cihazda çalışmıyor, bilgisayardaki OmniPlay'de açabilirsin", 6);
+      return false;
+    }
+  }
   if (g.system == "PS2" && store_.settings.ps2_mode == "pcsx2") return start_ps2_external(path);
   const SystemInfo* sys = system_by_code(g.system);
   if (is_external_system(*sys)) return sys->code == "PS3" ? start_rpcs3(path) : start_external(*sys, path);
@@ -479,7 +520,10 @@ bool App::start_game(const std::string& path) {
   std::string err;
   if (!core_.load_core(core, err) || !core_.load_game(path, err, use_patch ? &patched : nullptr)) {
     core_.unload();
-    toast(err, 5);
+    // These consoles need their own BIOS file, which the core only reports in its log.
+    for (std::string_view c : {"COL", "NEO", "SAT", "SCD", "3DO"})
+      if (g.system == c) err += ". Bu konsol kendi BIOS dosyanı ister: oyun gibi ekleyebilirsin";
+    toast(err, 7);
     return false;
   }
   open_audio();
@@ -977,12 +1021,12 @@ int App::run() {
     }
     if (int n = platform::take_imported()) {
       rescan();
-      toast(std::to_string(n) + " oyun eklendi", 2.5);
+      toast(std::to_string(n) + " dosya eklendi", 2.5);
     }
     if (platform::take_picker_missing()) open_send();  // no document picker on this TV: send from a phone instead
     if (int n = send_.take_new()) {
       rescan();
-      toast(std::to_string(n) + " oyun geldi", 2.5);
+      toast(std::to_string(n) + " dosya geldi", 2.5);
     }
     if (external_) {  // PCSX2 closed: back to the menu
       int code = 0;

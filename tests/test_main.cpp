@@ -611,6 +611,8 @@ static void t_send(const fs::path& tmp) {
   check(SendServer::safe_game_name("../../etc/passwd") == "", "not a game file refused");
   check(SendServer::safe_game_name("track 1.bin") == "track 1.bin" && SendServer::safe_game_name("yama.ips") == "yama.ips", "PS1 tracks and patches allowed");
   check(SendServer::safe_game_name("evil?.nes") == "evil_.nes", "reserved characters replaced");
+  check(SendServer::safe_game_name("NeoGeo.zip") == "NeoGeo.zip" && SendServer::safe_game_name("oyunlar.zip") == "", "BIOS files allowed, other zips refused");
+  check(system_file_name("BIOS_cd_u.BIN") == "bios_CD_U.bin" && system_file_name("oyun.bin").empty(), "BIOS names get the case the cores expect");
   check(SendServer::safe_game_name("...nes") == "" && SendServer::safe_game_name("") == "", "empty / dot names refused");
   check(SendServer::url_decode("Ejderha%20Adas%C4%B1.sfc") == "Ejderha Adası.sfc", "URL decoding (UTF-8)");
   check(SendServer::random_code().size() == 6 && SendServer::random_code() != SendServer::random_code(), "random 6-letter code");

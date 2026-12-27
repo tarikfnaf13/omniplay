@@ -665,6 +665,18 @@ void App::draw_settings() {
   if (ImGui::Button("Yenile (F5)")) rescan();
   ImGui::SameLine();
   ImGui::TextDisabled("%zu oyun", library_.size());
+  // Games sent or picked into the app's own folder can only be removed here (a phone or TV cannot reach that folder).
+  auto list = games();
+  if (sel_ >= 0 && sel_ < static_cast<int>(list.size()) && path_from_utf8(list[static_cast<size_t>(sel_)].path).parent_path() == data_dir_ / "games") {
+    const Game g = list[static_cast<size_t>(sel_)];
+    const bool sure = delete_asked_ == g.path;
+    if (ImGui::Button(((sure ? "Emin misin? Silmek için tekrar bas: " : "Seçili oyunu sil: ") + g.title + "###delgame").c_str())) {
+      if (sure) delete_game(g.path);
+      else delete_asked_ = g.path;
+    }
+    ImGui::SameLine();
+    ImGui::TextDisabled("kayıtların kalır");
+  }
 
   ImGui::SeparatorText("GÖRÜNTÜ");
   static const char* ids[] = {"sharp", "smooth", "crt"};

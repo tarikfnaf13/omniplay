@@ -129,6 +129,9 @@ class App {
   std::string query_;
   float carousel_pos_ = 0;
   float ui_scale_ = 1;
+  /** Deletes a game in the app's own games folder, with the tracks a .cue sheet names. Saves are kept. */
+  void delete_game(const std::string& path);
+  std::string delete_asked_;  // the game whose delete button was pressed once
   bool settings_open_ = false;
   bool welcome_ = false;
   bool quit_ = false;

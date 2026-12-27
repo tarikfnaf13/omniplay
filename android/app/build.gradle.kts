@@ -16,7 +16,7 @@ val signing = Properties().apply {
 android {
     namespace = "com.tarikfnaf13.omniplay"
     compileSdk = 34
-    buildToolsVersion = "35.0.0"
+    buildToolsVersion = "36.0.0"
     ndkPath = System.getenv("ANDROID_NDK_HOME")
     ndkVersion = "28.2.13676358"  // NDK r28c
 
@@ -24,8 +24,8 @@ android {
         applicationId = "com.tarikfnaf13.omniplay"  // same as OmniPlay Mobil 0.x: installs as its update
         minSdk = 24
         targetSdk = 34
-        versionCode = 9  // 1.0.0 was 6, 1.1.0 was 7, 1.1.1 was 8
-        versionName = "1.2.0"
+        versionCode = 10  // 1.0.0 was 6, 1.1.0 was 7, 1.1.1 was 8, 1.2.0 was 9
+        versionName = "1.2.5"
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }  // armeabi-v7a: 32-bit TV sticks (Mi TV Stick)
         externalNativeBuild {
             cmake { arguments += listOf("-DANDROID_STL=c++_shared", "-DCMAKE_BUILD_TYPE=Release") }
